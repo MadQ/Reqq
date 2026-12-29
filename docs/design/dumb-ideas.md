@@ -781,7 +781,7 @@ C#'s `n < 10 ? "small" : "big"`, in words. A `select` said it already, with more
 
 - Let's discuss.
 
-**Status:** promising (2026-12-29). Agreed for the REPL, as a command of its own like those with `#`; not built yet.
+**Status:** adopted and built for the REPL (2026-12-29), with the system's real shell: [language design §13](language-design.md#13-repl).
 
 - **In the REPL only,** at the start of an entry: `!git status`. IPython has it too.
 - **Not in a script:** there `address shell` says it in words, and words go over symbols ([§2](language-design.md#2-guiding-principles)).

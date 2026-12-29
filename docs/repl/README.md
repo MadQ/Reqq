@@ -161,6 +161,28 @@ itself. Their errors have IDs from [RQ9001](../diagnostics/RQ9001.md).
 A `use` lasts only for its entry, and needs no more: it states what code needs, and a granted type
 is there for every entry with or without one.
 
+## Commands for your shell
+
+A line that starts with `!` goes to your system's shell, `cmd` on Windows and `sh` elsewhere:
+
+```text
+reqq> #address shell
+reqq> !git status --short
+ M README.md
+reqq> !ls | wc -l
+12
+```
+
+- **You allow it first,** with `#address shell` or by starting `reqq` with `--address shell`. Until then it is
+	[RQ9011](../diagnostics/RQ9011.md), and nothing runs.
+- **It is the shell's text, not Reqq's,** up to the end of the line: pipes, redirects and the shell's own commands work, and `{name}` is not filled in. To give a
+	program a value of yours, use [`address shell`](../language/command.md#running-programs), which starts it without a shell: `address shell $"git add {file}"`.
+- **The command has the console,** so an editor or another REPL works in it. Ctrl+C goes to the command, and `reqq` waits for it to end.
+- **An exit code** is said when it is not 0: `exit code 1`.
+- **`!cd` changes nothing here:** each command has a shell of its own, which ends with it. `!cd src && git log` does what you want.
+- **Only in the REPL,** as an entry of its own. A script has `address shell`. A REPL another host embeds has `!` only when that host runs commands
+	(`ReplLoop.Shell`).
+
 ## Not yet
 
 The entry's own variables in the completion list, and interactive tracing (`trace ?results`).

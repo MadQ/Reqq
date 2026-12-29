@@ -63,6 +63,7 @@ public partial class ReplTranscriptTests
 	/// <c>#load</c> that sends it a command, with <see cref="ReplLoop.CancelEntry"/>, as the command's
 	/// Ctrl+C does: the run stops at its next check. <c>#address echo</c> adds an environment <c>echo</c>, whose
 	/// command gives its own text, as the command's <c>#address shell</c> adds <c>shell</c>; any other name is refused.
+	/// The same <c>#address echo</c> allows <c>!</c>, whose commands write themselves instead of running: <c>!fail</c> gives exit code 3, and <c>!halt</c> is stopped.
 	/// <c>#register</c> and <c>#unregister</c> write that they were called: what the command does for them is its own. A library is
 	/// refused until <c>#allow</c> names its file; an entry that fails for that has <c>a library is not allowed</c> after its errors, from
 	/// <see cref="ReplLoop.Failed"/>.
@@ -100,8 +101,20 @@ public partial class ReplTranscriptTests
 		// entry's pull takes the line typed after it.
 		var lines = new StringReader(typed);
 		engine.Input = lines;
-		var loop = new ReplLoop(session, lines, output, prompts: null)
+		var runsCommands = false;
+		ReplLoop loop = null!;
+		loop = new ReplLoop(session, lines, output, prompts: null)
 		{
+			Shell = (command, cancellationToken) =>
+			{
+				if (!runsCommands)
+					return null;
+				output.Write($"[{command}]\n");
+				if (command == "halt")
+					loop.CancelEntry();
+				cancellationToken.ThrowIfCancellationRequested();
+				return command == "fail" ? 3 : 0;
+			},
 			Failed = errors =>
 			{
 				if (errors.Contains("#allow it"))
@@ -147,6 +160,7 @@ public partial class ReplTranscriptTests
 				if (name != "echo")
 					return $"No address environment '{name}'.";
 				engine.Address("echo", (FormattableString command) => command.ToString(CultureInfo.InvariantCulture));
+				runsCommands = true;
 				return null;
 			},
 			Register = on => output.Write(on ? "registered\n" : "unregistered\n"),

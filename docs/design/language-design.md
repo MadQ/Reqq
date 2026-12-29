@@ -2851,6 +2851,14 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 		as `#allow`'s RQ9002:* the `reqq` command has one name to offer, so a refused one is a
 		meta-command written wrong, as `--address frob` is an option written wrong (RQ9005).
 	- `#help` lists the meta-commands, and the editor's keys when there is an editor.
+- **`!git status` runs a command in the platform's shell** (*decided and built 2026-12-29*, [dumb idea 29](dumb-ideas.md)): `cmd /d /s /c` on Windows, `/bin/sh -c`
+	elsewhere, once `#address shell` or `--address shell` allows it (RQ9011 before).
+	- *Not in a script,* nor in a `#load`: there `address shell` says it in words (§2).
+	- *A real shell, unlike `address shell`* (§12): that has none so that a value can't become a command. Here the user typed the whole line, there are no holes, and
+		`dir` and pipes are what one types it for. It gives no power that `address shell` hasn't, which can start `sh`.
+	- *Ctrl+C is the command's:* the console gives it the key, and `reqq` waits. To kill it would end a Python for the key that stops one line of it.
+	- *The host runs it* (`ReplLoop.Shell`), as with `#address`. One that doesn't has no `!`.
+	- *In the editor* such a line is not colored, completed or given its closing brackets, and Enter always runs it.
 - **`use` does not last past its entry**, and need not: it states what code needs, and grants
 	nothing (.NET interop §1). A granted type is in scope in every entry with or without one.
 - **`exit` ends the session**, with its value as the command's exit code; `return` at the top level
@@ -3939,3 +3947,4 @@ Open questions elsewhere:
 	in a folder that is hidden already.
 - 2026-12-29: §13, *Editors*: help with a call's arguments, from the language server. The hosting API has `ReqqEngine.DescribeCall`.
 - 2026-12-29: §13: help with a call's arguments in the REPL too. The hosting API has `ReqqSession.DescribeCall`.
+- 2026-12-29: §13: `!git status` in the REPL runs a command in the platform's shell (`ReplLoop.Shell`). New diagnostic RQ9011.

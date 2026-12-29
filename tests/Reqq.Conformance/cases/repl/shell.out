@@ -1,0 +1,10 @@
+!! RQ9011
+[git status]
+[echo {n} "it's (open]
+!! RQ9001
+[fail]
+exit code 3
+[halt]
+!! RQ1010
+3
+!! (1,8) RQ0001

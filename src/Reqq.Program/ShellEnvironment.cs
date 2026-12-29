@@ -85,7 +85,29 @@ public static class ShellEnvironment
 		var start = new ProcessStartInfo(ProgramPath(words[0])) { UseShellExecute = false, RedirectStandardInput = input is not null, RedirectStandardOutput = output is not null };
 		for (var i = 1; i < words.Count; i++)
 			start.ArgumentList.Add(words[i]);
+		return await Run(start, input, output, cancellationToken).ConfigureAwait(false);
+	}
 
+	/// <summary>
+	/// Runs <paramref name="line"/> in the platform's own shell, cmd.exe or <c>sh</c>, and gives its exit code: the REPL's <c>!</c> (language design §13). So it has
+	/// pipes, redirects and the shell's own commands, which a script's <c>address shell</c> has not.
+	/// </summary>
+	/// <remarks>For a line its user typed, whole, and nothing else: a value put into one could run a command of its own, which is why a script's goes without a shell.</remarks>
+	public static Task<int> RunLine(string line, CancellationToken cancellationToken)
+	{
+		ProcessStartInfo start;
+		if (OperatingSystem.IsWindows())
+			// '/s' takes the outer quotes off and leaves the rest as it was typed. Not an ArgumentList, whose quoting cmd doesn't read.
+			start = new(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /s /c \"{line}\"");
+		else
+			start = new("/bin/sh", ["-c", line]);
+		start.UseShellExecute = false;
+		return Run(start, input: null, output: null, cancellationToken);
+	}
+
+	/// <summary>Starts <paramref name="start"/>, with <paramref name="input"/> and <paramref name="output"/> where it redirects them, and gives its exit code when it ends.</summary>
+	static async Task<int> Run(ProcessStartInfo start, string? input, Stream? output, CancellationToken cancellationToken)
+	{
 		// Output written before the program starts must reach the stream first. Console.Out flushes at every write
 		// when redirected; at a console nothing is held.
 		Console.Out.Flush();

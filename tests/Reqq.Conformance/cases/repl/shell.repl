@@ -1,0 +1,15 @@
+-- A '!' runs the rest of the line as a command, once '#address' allowed it (RQ9011 before). This
+-- transcript's host writes the command instead. What follows the '!' is not Reqq: an open bracket or
+-- quote asks for no more lines, and a hole is text. With nothing after it, it is written wrong
+-- (RQ9001). An exit code is said when it is not 0. A command that is stopped (RQ1010) leaves the
+-- session as it was. Elsewhere in an entry a '!' is Reqq's error.
+n = 3
+!git status
+#address echo
+!git status
+  ! echo {n} "it's (open
+!
+!fail
+!halt
+say n
+say n; !git status

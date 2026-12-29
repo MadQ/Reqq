@@ -90,6 +90,9 @@ public sealed class ReplEditor : IDisposable
 		}
 	}
 
+	/// <summary>Whether a text is a command for the platform's shell (<see cref="ReplLoop.Shell"/>): no Reqq, so it is not colored, completed or closed, and Enter runs it as it is.</summary>
+	internal Func<string, bool> IsCommand { set => callbacks.IsCommand = value; }
+
 	/// <summary>Both together, as <c>#complete</c> says and sets them; one without a delay leaves that as it is.</summary>
 	internal CompletionSetting Completion
 	{
@@ -140,6 +143,9 @@ public sealed class ReplEditor : IDisposable
 
 	sealed class Callbacks(ReqqSession session, bool colors, AskingConsole console) : PromptCallbacks
 	{
+		/// <summary>As the editor's.</summary>
+		public Func<string, bool> IsCommand { get; set; } = _ => false;
+
 		/// <summary>
 		/// Each kind's color, by <see cref="ScriptTextKind"/>; null for none. The terminal's sixteen colors, not fixed
 		/// ones, so the user's theme decides what they look like, on a dark background or a light one; yellow, which a
@@ -160,7 +166,7 @@ public sealed class ReplEditor : IDisposable
 		/// <summary>The entry's colors; none when the classifier throws, which would otherwise end the REPL (see <see cref="Guarded"/>).</summary>
 		protected override Task<IReadOnlyCollection<FormatSpan>> HighlightCallbackAsync(string text, CancellationToken cancellationToken)
 		{
-			if (!colors)
+			if (!colors || IsCommand(text))
 				return Task.FromResult<IReadOnlyCollection<FormatSpan>>([]);
 			return Task.FromResult(Guarded<IReadOnlyCollection<FormatSpan>>(() =>
 			{
@@ -237,6 +243,8 @@ public sealed class ReplEditor : IDisposable
 		/// <summary>Closes a bracket or a quote that was typed, types over the closing one, and takes the closing one of an empty pair with the other. Nothing of a paste.</summary>
 		protected override Task<(string Text, int Caret)> FormatInput(string text, int caret, KeyPress keyPress, CancellationToken cancellationToken)
 		{
+			if (IsCommand(text))
+				return Task.FromResult((text, caret));
 			var key = keyPress.ConsoleKeyInfo;
 			var formatted = text;
 			if (key is { Key: ConsoleKey.Backspace, Modifiers: 0 })
@@ -279,6 +287,9 @@ public sealed class ReplEditor : IDisposable
 					return Task.FromResult(new KeyPress(new ConsoleKeyInfo('\t', ConsoleKey.Tab, shift: false, alt: false, control: false), null));
 			}
 
+			if (IsCommand(text))
+				return Task.FromResult(keyPress);
+
 			// Unparsable to the point of throwing: Enter submits, and running the entry reports what is wrong.
 			if (keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Enter, Modifiers: 0 }
 				&& Guarded(() => pairs.IsInEmptyList(text, caret) || !session.IsComplete(text), false))
@@ -297,7 +308,7 @@ public sealed class ReplEditor : IDisposable
 
 		/// <summary>What the call at the caret takes, with the parameter marked that the argument is for; nothing when that throws (see <see cref="Guarded"/>).</summary>
 		protected override Task<(IReadOnlyList<OverloadItem>, int ArgumentIndex)> GetOverloadsAsync(string text, int caret, CancellationToken cancellationToken) =>
-			Task.FromResult(Guarded<(IReadOnlyList<OverloadItem>, int)>(() => ([.. Help.Items(text, caret).Select(Shown)], 0), ([], 0)));
+			Task.FromResult(Guarded<(IReadOnlyList<OverloadItem>, int)>(() => (IsCommand(text) ? [] : [.. Help.Items(text, caret).Select(Shown)], 0), ([], 0)));
 
 		/// <summary>Bold and underlined, which is no color, so <c>NO_COLOR</c> keeps it.</summary>
 		static OverloadItem Shown(ScriptSignature signature)
@@ -347,6 +358,8 @@ public sealed class ReplEditor : IDisposable
 		/// </summary>
 		protected override Task<bool> ShouldOpenCompletionWindowAsync(string text, int caret, KeyPress keyPress, CancellationToken cancellationToken)
 		{
+			if (IsCommand(text))
+				return Task.FromResult(false);
 			if (keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Spacebar, Modifiers: ConsoleModifiers.Control })
 				return Task.FromResult(true);
 			var typed = keyPress.ConsoleKeyInfo.KeyChar;
@@ -427,7 +440,7 @@ public sealed class ReplEditor : IDisposable
 			Task.FromResult(Guarded<IReadOnlyList<CompletionItem>>(() =>
 			{
 				var items = listed = [];
-				if (closes)
+				if (closes || IsCommand(text))
 					return items;
 				foreach (var item in Menu.Items(text, caret))
 				{
