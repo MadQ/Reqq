@@ -49,6 +49,28 @@ public readonly struct ScriptCompletion(string text, ScriptCompletionKind kind, 
 	/// </summary>
 	public string Detail { get; } = detail;
 
+	/// <summary>
+	/// Whether a blank is to follow when the word is picked: after a keyword that something comes after, as in <c>say </c> or <c>default </c>. Not after one that can
+	/// end its line, such as <c>end</c> or <c>do</c>, or is a value or a type, such as <c>null</c>.
+	/// </summary>
+	/// <remarks>
+	/// An editor whose list is open as one types takes Enter for a new line only when the item would change nothing: a blank after <c>do</c> would be put in instead.
+	/// </remarks>
+	public bool TakesBlank => Kind == ScriptCompletionKind.Keyword
+		&& Text is not ("do" or "else" or "end" or "exit" or "finally" or "forever" or "iterate" or "leave" or "nop" or "raise" or "return" or "select" or "then" or "try"
+			or "true" or "false" or "null" or "dynamic");
+
+	/// <summary>What to put in place of the word typed before <paramref name="caret"/> in <paramref name="text"/>: the word, with its blank (<see cref="TakesBlank"/>) where none is there yet.</summary>
+	/// <param name="text">The text it is picked in.</param>
+	/// <param name="caret">Where the caret is, in UTF-16 characters.</param>
+	public string TextAt(string text, int caret)
+	{
+		ArgumentNullException.ThrowIfNull(text);
+		ArgumentOutOfRangeException.ThrowIfNegative(caret);
+		// Nor in the middle of a word, whose rest would be cut off.
+		return TakesBlank && (caret >= text.Length || text[caret] is not (' ' or '\t' or '_') && !char.IsLetterOrDigit(text[caret])) ? Text + " " : Text;
+	}
+
 	/// <inheritdoc/>
 	public override string ToString() => $"{Kind} {Text}: {Detail}";
 }
