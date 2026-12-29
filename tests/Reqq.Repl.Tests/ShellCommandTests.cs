@@ -2,7 +2,7 @@ using Reqq.Hosting;
 
 namespace Reqq.Repl.Tests;
 
-/// <summary>Whose a Ctrl+C is while the REPL runs a command of a <c>!</c> (<see cref="ReplLoop.IsInCommand"/>, language design §13). What a <c>!</c> does otherwise, the transcript <c>shell.repl</c> tests.</summary>
+/// <summary>Whose a Ctrl+C is while the REPL runs a command of a <c>!</c> (<see cref="ReplLoop.IsInCommand"/>, language design §13), and what is said when it ended one. What a <c>!</c> does otherwise, the transcript <c>shell.repl</c> tests.</summary>
 public class ShellCommandTests
 {
 	/// <summary>Reads lines, and calls <paramref name="asked"/> before each: the moment the loop is between two entries.</summary>
@@ -38,5 +38,23 @@ public class ShellCommandTests
 		};
 		loop.Run();
 		await Assert.That(string.Join(", ", seen.Take(4))).IsEqualTo("prompt False, command True, prompt True, entry False");
+	}
+
+	/// <summary>
+	/// A command that the user ended with Ctrl+C has an exit code that says so, on Windows the unreadable -1073741510. They pressed the key, so the REPL doesn't tell them; it only ends
+	/// the line, on which the console wrote '^C', so that the prompt starts on one of its own. Any other code but 0 is still said, also the one that means Ctrl+C on the other systems.
+	/// </summary>
+	/// <remarks>The host here runs no command, but gives the code that is the command's text, so both systems' codes are tried on each. No signal is sent.</remarks>
+	[Test]
+	public async Task A_command_ended_by_Ctrl_C_says_no_exit_code()
+	{
+		var (own, others) = OperatingSystem.IsWindows() ? (-1073741510, 130) : (130, -1073741510);
+		var errors = new StringWriter { NewLine = "\n" };
+		var loop = new ReplLoop(new ReqqSession(new ReqqEngine { Output = TextWriter.Null }), new StringReader($"!{own}\n!{others}\n!0"), errors, prompts: null)
+		{
+			Shell = (command, _) => int.Parse(command),
+		};
+		loop.Run();
+		await Assert.That(errors.ToString()).IsEqualTo($"\nexit code {others}\n");
 	}
 }

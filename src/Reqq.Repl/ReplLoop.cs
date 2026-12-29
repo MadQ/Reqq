@@ -303,6 +303,8 @@ public sealed partial class ReplLoop
 		return Shell is not null && line is ['!', .. var command] ? command.Trim().ToString() : null;
 	}
 
+	/// <summary>The exit code of a command that Ctrl+C ended: Windows' STATUS_CONTROL_C_EXIT, and elsewhere 128 and the signal's number, SIGINT's 2, as shells have it.</summary>
+	static readonly int CtrlC = OperatingSystem.IsWindows() ? unchecked((int)0xC000013A) : 130;
 	void RunShell(string command)
 	{
 		if (command.Length == 0)
@@ -324,6 +326,9 @@ public sealed partial class ReplLoop
 		{
 			if (Shell!(command, cancel.Token) is not { } code)
 				MetaError("RQ9011", "'!' runs a command as you, which is not allowed yet: type '#address shell', and then the command again.");
+			else if (code == CtrlC)
+				// The user knows. Only the line that the console's '^C' is on has to end.
+				errors.WriteLine();
 			else if (code != 0)
 				errors.WriteLine($"exit code {code}");
 		}
