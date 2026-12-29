@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-29 10:05 EST (Eastern Standard Time)**
+**2026-12-29 11:28 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `ec88fbe`, a pause before the REPL's completion list, and the command's files in `.reqq`. All 3,975 tests passed on Windows before it; the push of `dev` runs them on Linux, macOS and Windows on Arm too (the workflow *Tests*). No branch waits.
+merged into `dev` and pushed. The last merge is `7317906`, help with a call's arguments in the REPL. All 4,068 tests passed on Windows before it; the push of `dev` runs them on Linux, macOS and Windows on Arm too (the workflow *Tests*). No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.2.0, made from `2f9b53ad`, tag `v0.2.0`.
 
@@ -123,6 +123,8 @@ merged into `dev` and pushed. The last merge is `ec88fbe`, a pause before the RE
 | `5ca9db0` | A `{` typed in a string that is still empty brings the `$`, in the REPL and the editors (`onTypeFormatting`). None of these four is in a published version yet |
 | `1722c5b` | The REPL's completion list opens as a word is typed; Enter runs the entry unless the user moved in the list; `#complete off` ([why](../design/language-design.md#13-repl)). Not in a published version yet |
 | `ec88fbe` | `#complete on 400ms` opens the list after a pause; what `#complete` sets is remembered in `settings`. On Windows the command's files are in `%LOCALAPPDATA%\.reqq`, where the first run, a test's too, moves them from `Reqq`. Not in a published version yet |
+| `2a67c7a` | Help with a call's arguments in both editors, from the language server; `ReqqEngine.DescribeCall` for hosts. Not in a published version yet |
+| `7317906` | The same help in the REPL, below the call; `ReqqSession.DescribeCall` for hosts. Up and Down go to the other overloads, Esc closes it, and `#complete off` leaves it. Tried with real keys beside the completion list and its pause. Not in a published version yet |
 
 What comes next is the owner's choice: see *Next*.
 
