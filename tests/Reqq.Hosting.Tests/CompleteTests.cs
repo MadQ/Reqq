@@ -533,6 +533,23 @@ public class CompleteTests
 		await Assert.That(text[..completions.Start] + inserted.Insert(at, "|") + text[caret..]).IsEqualTo(after);
 	}
 	/// <summary>
+	/// Whether a procedure's name gets brackets takes a bind, which asks the host for the session's modules. A resolver that fails then costs nothing: the names were found
+	/// without it, and the brackets come as for any call. After a dot there would be nothing to offer, and the caller gets the exception, as it did.
+	/// </summary>
+	/// <remarks>No mocks: the resolver has the module for the entry that requires it, and throws from then on, as a file that was deleted would.</remarks>
+	[Test]
+	public async Task A_word_is_offered_though_the_modules_cannot_be_read()
+	{
+		var gone = false;
+		var engine = new ReqqEngine { Output = TextWriter.Null, Modules = (name, _) => gone ? throw new IOException("gone") : new(name, "procedure twice(n as int) as int\n\treturn n * 2\nend") };
+		var session = new ReqqSession(engine);
+		await Assert.That(session.Run("requires \"m.reqq\"").Diagnostics).IsEmpty();
+		gone = true;
+
+		await Assert.That(Item(Complete(session, "say twi|"), "twice").TextAt("say twi", 7)).IsEqualTo(("twice()", 6));
+		await Assert.That(() => Complete(session, "say 5.|")).Throws<IOException>();
+	}
+	/// <summary>
 	/// <see cref="ReqqSession.WordStart"/> is the start of the word <see cref="ReqqSession.Complete"/> replaces, which
 	/// the REPL's editor asks for at every key without binding: the start of the letters, digits and <c>_</c> before
 	/// the caret (<c>s.Tri</c> gives the <c>T</c>, a word after a dot is just the part after it), the caret itself with

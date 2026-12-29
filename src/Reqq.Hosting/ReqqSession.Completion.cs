@@ -27,12 +27,13 @@ public sealed partial class ReqqSession
 	/// <para>
 	/// Only what a script may use: the members of a type the host did not grant are not offered (RQ0133), nor
 	/// indexers, operators, constructors and events. A variable the entry itself assigns is not offered yet, as the
-	/// entry has not run; its members are after its dot, when the entry gives it a type. Nothing runs, but for a dot the entry
-	/// is bound, so call it when the user asks for completion, not for every key.
+	/// entry has not run; its members are after its dot, when the entry gives it a type. Nothing runs, but the entry
+	/// is bound for a dot, and for a word that can be a procedure's, so call it when the user asks for completion, not for every key.
 	/// </para>
 	/// <para>
 	/// Binding the left side of a dot asks the engine's <see cref="ReqqEngine.Modules"/> for the session's modules, as an
-	/// entry does (language design §7, <i>Modules</i>): an exception the resolver throws is thrown to the caller. The engine's
+	/// entry does (language design §7, <i>Modules</i>): an exception the resolver throws is thrown to the caller. For a word it is not: what is offered
+	/// is known without it. The engine's
 	/// <see cref="ReqqEngine.Libraries"/> is not asked: a library's types are known once the entry that requires it has run.
 	/// </para>
 	/// <para>
@@ -151,7 +152,18 @@ public sealed partial class ReqqSession
 		CaretView? view;
 
 		/// <summary>Whether the word in <paramref name="tree"/> goes where only a function can, which the binder says.</summary>
-		public bool TakesFunction(ParseResult tree) => (view ?? Look(tree, -1)).TakesFunction;
+		public bool TakesFunction(ParseResult tree)
+		{
+			try
+			{
+				return (view ?? Look(tree, -1)).TakesFunction;
+			}
+			catch (Exception)
+			{
+				// The host's module resolver, which is asked only for the brackets here: the names are found without it.
+				return false;
+			}
+		}
 
 		/// <summary>Binds the entry with a view of the word and of the node <paramref name="left"/> of its dot.</summary>
 		CaretView Look(ParseResult tree, int left)
