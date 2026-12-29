@@ -442,5 +442,7 @@ public sealed partial class ReplLoop
 		and Enter picks what you moved to; Esc closes the list. '#complete on 400ms' waits for a pause
 		in your typing; '#complete off' lists it only after a dot, and on Ctrl+Space, or Tab after part
 		of a word; Enter then picks too. Both are remembered.
+		In the brackets of a call you see what it takes: Up and Down go to its other overloads, and
+		Esc closes the help.
 		""";
 }

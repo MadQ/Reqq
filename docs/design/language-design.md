@@ -3032,7 +3032,14 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 	- *An unfinished entry is closed before it is bound:* its open brackets and blocks would take in the session's procedures, which are bound below it, and hide them.
 	- *Nothing* in a string, a comment or a number (`1.5`).
 	- *In the hosting API* (`ReqqSession.Complete`), as `Classify` is.
-- Not yet: help with a call's arguments in the REPL (PrettyPrompt's overload callback), as the editors have it; the members of a
+- *Help with a call's arguments in the REPL,* built 2026-12-29: as the editors have it (*Editors*, above), in PrettyPrompt's overload pane. `ReqqSession.DescribeCall` gives it to
+	any host.
+	- *What a session adds:* its variables, constants and procedures. An entry's open blocks are closed as well as its brackets, as for completion.
+	- *The pane takes no say in which overload it marks:* it opens at its first, and keeps the index. So the REPL gives it the overloads in their order but from another start, so
+		that the right one is at that index.
+	- *Up and Down are the help's while it is open,* also when there is one overload: the pane has it so. Esc gives them back.
+	- *`#complete off` leaves it:* that is for the list. Whether the help needs a switch of its own is open.
+- Not yet: the members of a
 	variable the REPL's entry itself assigns, as only the session's are known before it runs; and colors from the binder
 	in the REPL.
 
@@ -3931,3 +3938,4 @@ Open questions elsewhere:
 	that empty, for a REPL that still runs with it. Elsewhere it stays `$XDG_STATE_HOME/reqq`,
 	in a folder that is hidden already.
 - 2026-12-29: §13, *Editors*: help with a call's arguments, from the language server. The hosting API has `ReqqEngine.DescribeCall`.
+- 2026-12-29: §13: help with a call's arguments in the REPL too. The hosting API has `ReqqSession.DescribeCall`.

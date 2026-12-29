@@ -84,6 +84,26 @@ Binding the left side of a dot asks the engine's [`Modules`](reqqengine.md#modul
 
 It may be called while an entry runs ([`RunAsync`](reqqsession.md#runasync)): it offers what the entries before it kept, and the entry, if it ends meanwhile, keeps what it defined once the completions are made. So a resolver that completing a dot calls delays the end of a running entry until it returns: keep it quick, or cached.
 
+### DescribeCall
+
+```csharp
+public ScriptCall? DescribeCall(string text, int caret)
+```
+
+What the call around `caret` in `text` takes, and which of its arguments is there, for a REPL that helps with them as they are typed ([language design §13](../design/language-design.md#13-repl)): [`DescribeCall`](reqqengine.md#describecall), with the session's variables, constants and procedures.
+
+- `text`: The lines of the entry so far. It may lack its closing brackets and its `end`.
+- `caret`: Where the caret is, in UTF-16 characters from the start of `text`.
+
+Returns: What may be called there; `null` outside a call, for a cast such as `int(x)`, and for a member of a `dynamic` value.
+
+Throws:
+
+- [`ArgumentNullException`](https://learn.microsoft.com/dotnet/api/system.argumentnullexception): `text` is null.
+- [`ArgumentOutOfRangeException`](https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception): `caret` is not in `text`.
+
+Nothing runs, but the entry is bound, which asks the engine's [`Modules`](reqqengine.md#modules) for the session's modules, as [`Complete`](reqqsession.md#complete) does after a dot. It may be called while an entry runs, as that may.
+
 ### Groups
 
 ```csharp

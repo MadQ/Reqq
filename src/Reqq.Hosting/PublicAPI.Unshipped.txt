@@ -91,6 +91,7 @@ Reqq.Hosting.ScriptTextSpan.ScriptTextSpan(int start, int length, Reqq.Hosting.S
 Reqq.Hosting.ScriptTextSpan.Start.get -> int
 override Reqq.Hosting.ScriptTextSpan.ToString() -> string!
 Reqq.Hosting.ReqqSession.Complete(string! text, int caret) -> Reqq.Hosting.ScriptCompletions!
+Reqq.Hosting.ReqqSession.DescribeCall(string! text, int caret) -> Reqq.Hosting.ScriptCall?
 Reqq.Hosting.ScriptCompletion
 Reqq.Hosting.ScriptCompletion.Detail.get -> string!
 Reqq.Hosting.ScriptCompletion.Kind.get -> Reqq.Hosting.ScriptCompletionKind

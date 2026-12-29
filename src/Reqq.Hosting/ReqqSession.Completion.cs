@@ -87,6 +87,33 @@ public sealed partial class ReqqSession
 	}
 
 	/// <summary>
+	/// What the call around <paramref name="caret"/> in <paramref name="text"/> takes, and which of its arguments is there, for a REPL that helps with them as they are
+	/// typed (language design §13): <see cref="ReqqEngine.DescribeCall"/>, with the session's variables, constants and procedures.
+	/// </summary>
+	/// <remarks>
+	/// Nothing runs, but the entry is bound, which asks the engine's <see cref="ReqqEngine.Modules"/> for the session's modules, as <see cref="Complete"/> does after a
+	/// dot. It may be called while an entry runs, as that may.
+	/// </remarks>
+	/// <param name="text">The lines of the entry so far. It may lack its closing brackets and its <c>end</c>.</param>
+	/// <param name="caret">Where the caret is, in UTF-16 characters from the start of <paramref name="text"/>.</param>
+	/// <returns>What may be called there; <see langword="null"/> outside a call, for a cast such as <c>int(x)</c>, and for a member of a <c>dynamic</c> value.</returns>
+	/// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+	/// <exception cref="ArgumentOutOfRangeException"><paramref name="caret"/> is not in <paramref name="text"/>.</exception>
+	public ScriptCall? DescribeCall(string text, int caret)
+	{
+		ArgumentNullException.ThrowIfNull(text);
+		ArgumentOutOfRangeException.ThrowIfNegative(caret);
+		ArgumentOutOfRangeException.ThrowIfGreaterThan(caret, text.Length);
+		// As for Complete.
+		lock (state)
+		{
+			var scope = Scope.WithLibraryLookup(null).WithPackageLookup(null);
+			return CallDescriber.DescribeEntry(text, caret, entry => Parser.ParseEntry(SourceText.From(entry), abutment, isChecked: isChecked), Closed,
+				(tree, call) => Bind(tree, scope, echo: true, trace: TraceBinding.Default, engine.Modules, out _, out _, call: call));
+		}
+	}
+
+	/// <summary>
 	/// Where the word that ends at <paramref name="caret"/> starts: the start of the run of letters, digits and
 	/// <c>_</c> before it, or <paramref name="caret"/> itself when there is none. The word <see cref="Complete"/>
 	/// replaces, worked out without parsing or binding, for an editor that asks for it at every key.

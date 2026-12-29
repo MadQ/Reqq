@@ -43,6 +43,9 @@ At a console, an entry is edited whole, in as many lines as it takes:
 	comes with its brackets, and the caret between them if there is something to pass:
 	`int.TryPa` becomes `int.TryParse()`. Typing `(` picks it too. With no list open, Tab after part of a word opens it, and **indents** where nothing
 	completes the word before the caret, in a string or a comment too.
+- **What a call takes** is shown below it from its `(` on: the procedure or the method, with the parameter underlined that the caret is at.
+	Of several overloads you see the one your arguments fit best. **Up** and **Down** go to the others, and the one you go to stays while you type on in the call.
+	**Esc** closes the help, and gives you Up and Down back for the history; the next `(` or `,` opens it again.
 - **Brackets and quotes** close themselves: `(` gives `()` with the caret in between, and typing the closing one goes over it. **Backspace** in an empty
 	pair takes both. Enter runs the entry from inside the brackets too; for a call over several lines, use Shift+Enter.
 	`{` in a string that is still empty puts the `$` before it, so `"{` becomes `$"{}"`. For a string that starts with a brace of its own, undo that
@@ -160,4 +163,4 @@ is there for every entry with or without one.
 
 ## Not yet
 
-Help with a call's overloads, the entry's own variables in the completion list, and interactive tracing (`trace ?results`).
+The entry's own variables in the completion list, and interactive tracing (`trace ?results`).

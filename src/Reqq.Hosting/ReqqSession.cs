@@ -494,7 +494,7 @@ public sealed partial class ReqqSession
 	/// <paramref name="loads"/> is what it was asked; <paramref name="replaced"/> the warnings RQ9004, for what an entry
 	/// defined while a module was not found and the module, found again, replaces.
 	/// </summary>
-	BoundProgram Bind(ParseResult own, TypeScope scope, bool echo, TraceBinding trace, ModuleResolver? resolver, out ModuleLoad[] loads, out ScriptDiagnostic[] replaced, CaretView? caret = null)
+	BoundProgram Bind(ParseResult own, TypeScope scope, bool echo, TraceBinding trace, ModuleResolver? resolver, out ModuleLoad[] loads, out ScriptDiagnostic[] replaced, CaretView? caret = null, CallView? call = null)
 	{
 		replaced = [];
 		var entry = own.Source.ToString();
@@ -568,7 +568,7 @@ public sealed partial class ReqqSession
 		}
 
 		loads = asked;
-		return Binder.BindEntry(tree, scope, variables.Count == 0 ? null : new GivenVariables([.. variables]), trace, caret);
+		return Binder.BindEntry(tree, scope, variables.Count == 0 ? null : new GivenVariables([.. variables]), trace, caret, call);
 	}
 
 	/// <summary>
