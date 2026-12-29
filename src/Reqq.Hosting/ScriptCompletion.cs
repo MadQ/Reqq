@@ -56,9 +56,12 @@ public readonly struct ScriptCompletion(string text, ScriptCompletionKind kind, 
 	/// <remarks>
 	/// An editor whose list is open as one types takes Enter for a new line only when the item would change nothing: a blank after <c>do</c> would be put in instead.
 	/// </remarks>
-	public bool TakesBlank => Kind == ScriptCompletionKind.Keyword
-		&& Text is not ("do" or "else" or "end" or "exit" or "finally" or "forever" or "iterate" or "leave" or "nop" or "raise" or "return" or "select" or "then" or "try"
+	public bool TakesBlank => Kind == ScriptCompletionKind.Keyword && !EndsLine
+		&& Text is not ("catch" or "do" or "else" or "end" or "exit" or "finally" or "forever" or "iterate" or "leave" or "nop" or "raise" or "return" or "select" or "then" or "trace" or "try" or "warn"
 			or "true" or "false" or "null" or "dynamic");
+
+	/// <summary>Whether it can end its line at this place, though elsewhere it doesn't: <c>default</c> in a <c>select</c>, whose clause may be on the next line.</summary>
+	internal bool EndsLine { get; init; }
 
 	/// <summary>What to put in place of the word typed before <paramref name="caret"/> in <paramref name="text"/>: the word, with its blank (<see cref="TakesBlank"/>) where none is there yet.</summary>
 	/// <param name="text">The text it is picked in.</param>

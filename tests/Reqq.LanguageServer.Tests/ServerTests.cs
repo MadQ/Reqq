@@ -693,6 +693,8 @@ public class ServerTests
 	[Arguments("sa| 1", "say", null)]
 	[Arguments("do forever\n\tleave\nen|", "end", null)]
 	[Arguments("if true then d|", "do", null)]
+	[Arguments("try\n\tsay 1\ncat|", "catch", null)]
+	[Arguments("n = 1\nselect\n\twhen n = 1 then say 1\n\tdef|", "default", null)]
 	[Arguments("say Mat|", "Math", null)]
 	public async Task A_keyword_brings_its_blank(string text, string word, string? inserted)
 	{
