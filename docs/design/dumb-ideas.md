@@ -775,3 +775,9 @@ C#'s `n < 10 ? "small" : "big"`, in words. A `select` said it already, with more
 - **When does `{` bring the `$`?** A string can want a real `{`, as in `"{ \"a\": 1 }"`, which a `$` breaks. So only in a string that is still empty, `"|"`, and one undo
 	takes it back.
 - **A method given as a value,** `xs.Select(int.Parse)`, wants no brackets. So none where the place takes a function, which the binder says.
+
+
+## 29. Consider using `!` to run shell commands. It could probably be shortcut for `address shell`.
+
+- Let's discuss.
+
