@@ -288,10 +288,7 @@ public sealed partial class ReplLoop
 				AddEnvironment(argument);
 				break;
 			case "complete":
-				if (argument is "on" or "off")
-					editor!.CompletesAsYouType = argument == "on";
-				else
-					MetaError("RQ9001", "'#complete' takes 'on' or 'off': whether the completion list opens as you type.");
+				Complete(argument);
 				break;
 			case "register" or "unregister":
 				if (argument.Length > 0)
@@ -306,6 +303,25 @@ public sealed partial class ReplLoop
 		}
 	}
 
+	/// <summary>Sets when the completion list opens, for this session and the next ones; says it when <paramref name="argument"/> is empty.</summary>
+	void Complete(string argument)
+	{
+		if (argument.Length == 0)
+		{
+			errors.WriteLine(editor!.Completion);
+			return;
+		}
+
+		if (CompletionSetting.Parse(argument) is not { } setting)
+		{
+			MetaError("RQ9001", "'#complete' takes 'on', 'off', or 'on' and how long a pause opens the completion list, up to 5 seconds: '#complete on 400ms'.");
+			return;
+		}
+
+		editor!.Completion = setting;
+		if (editor.KeepSettings() is { } problem)
+			errors.WriteLine($"That is for this session only, as it could not be kept: {problem}");
+	}
 	void MetaError(string id, string message) => WriteError($"error {id}: {message}");
 
 	void AllowTypes(string argument)
@@ -423,7 +439,8 @@ public sealed partial class ReplLoop
 		Up and Down recall earlier entries; Ctrl+C clears the entry; Ctrl+D (Ctrl+Z on Windows) at an
 		empty prompt ends the REPL.
 		What can complete a word is listed as you type it: Tab picks the marked one, Up and Down move,
-		and Enter picks what you moved to; Esc closes the list. '#complete off' lists it only after a
-		dot, and on Ctrl+Space, or Tab after part of a word; Enter then picks too.
+		and Enter picks what you moved to; Esc closes the list. '#complete on 400ms' waits for a pause
+		in your typing; '#complete off' lists it only after a dot, and on Ctrl+Space, or Tab after part
+		of a word; Enter then picks too. Both are remembered.
 		""";
 }

@@ -100,7 +100,8 @@ ADA LOVELACE
 ```
 
 You don't have to know the members by heart: the list after the dot has them. **Up** and **Down** move in it, and then **Enter** picks one too.
-**Esc** closes the list, and **Ctrl+Space** opens it again. If you would rather have it only when you ask, and after a dot, type `#complete off`.
+**Esc** closes the list, and **Ctrl+Space** opens it again. If you would rather have it only when you ask, and after a dot, type `#complete off`. For a list that waits until you
+pause, type `#complete on 400ms`. The next session remembers either.
 
 ## When an entry is wrong
 

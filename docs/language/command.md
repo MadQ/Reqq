@@ -74,7 +74,7 @@ Allow it? [o]nce, [a]lways for this script, [N]o:
 - **`a`** allows it from now on, to the script at that path. An edited script keeps what it was
 	allowed, and asks again only for something new. So does another script put in its place, so
 	say `once` to a script in a folder that others can write to. `reqq --forget count.reqq` takes the
-	answer back. The answers are lines of a text file, `%LOCALAPPDATA%\Reqq\grants` on Windows, and
+	answer back. The answers are lines of a text file, `%LOCALAPPDATA%\.reqq\grants` on Windows, and
 	`$XDG_STATE_HOME/reqq/grants` elsewhere (`~/.local/state` when that is not set).
 - **A script that may write files may do anything you can:** it could put a program where Windows starts it, or
 	write itself an answer into that file. So a yes to `System.IO` is as much as one to running programs, for
@@ -131,7 +131,7 @@ reqq: warning: no sandbox: the script can do anything you can (--dangerously-gra
 `reqq --footgun-mode off` ends that. The warning stays, in every run, and says how to turn it off. There are two of these settings:
 
 - **Yours**, which needs no administrator. Runs as an administrator, or as root, ignore it, as any program you run
-	could have turned it on. It is the file `%LOCALAPPDATA%\Reqq\footgun-mode` on Windows and `$XDG_STATE_HOME/reqq/footgun-mode`
+	could have turned it on. It is the file `%LOCALAPPDATA%\.reqq\footgun-mode` on Windows and `$XDG_STATE_HOME/reqq/footgun-mode`
 	elsewhere (`~/.local/state` when that is not set).
 - **The machine's**, which is the one an administrator's `reqq --footgun-mode on` changes. It is for everyone's runs, elevated
 	ones too. It is in the registry's `HKLM\Software\Reqq` on Windows, and the file `/etc/reqq/footgun-mode` elsewhere.
