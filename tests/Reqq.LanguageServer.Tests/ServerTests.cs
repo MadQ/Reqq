@@ -310,6 +310,52 @@ public class ServerTests
 		await Assert.That((int?)item["insertTextFormat"]).IsEqualTo(format);
 		await Assert.That(item["commitCharacters"]?.AsArray().Count).IsEqualTo(inserted is null ? null : 0);
 	}
+
+	/// <summary>
+	/// What the extension for Visual Studio asks for with <c>callCaret</c>. That editor doesn't announce snippets, and puts their marks into the text: the extension
+	/// looks for <c>$0</c> itself, so it has to be sent there. A blank picks a member, as in C# there.
+	/// </summary>
+	/// <remarks>
+	/// The last two rows are why the blank does so only after a dot: <c>tot</c> may be the start of a new variable's name, which <c>total</c> must not replace,
+	/// and a keyword that brings its blank would have two. <c>null</c> is for no list of characters at all.
+	/// </remarks>
+	[Test]
+	[Arguments("say int.TryPa|", "TryParse", "TryParse($0)", " ")]
+	[Arguments("say \"a\".Len|", "Length", null, " ")]
+	[Arguments("total = 1\ntot|", "total", null, null)]
+	[Arguments("sa|", "say", "say ", "")]
+	public async Task Visual_Studio_picks_a_member_by_a_blank(string text, string word, string? inserted, string? picks)
+	{
+		using var editor = new Editor(initialize: false);
+		editor.Request("initialize", new() { ["initializationOptions"] = new JsonObject { ["callCaret"] = "true" } });
+		var caret = text.IndexOf('|');
+		editor.Open(Untitled, text.Remove(caret, 1));
+		editor.Published();
+
+		var line = text.Count(c => c == '\n');
+		var item = editor.Request("textDocument/completion", At(Untitled, line, caret - (text.LastIndexOf('\n') + 1)))["result"]!.AsArray().Single(item => (string)item!["label"]! == word)!;
+		await Assert.That((string?)item["insertText"]).IsEqualTo(inserted);
+		await Assert.That(item["commitCharacters"] is JsonArray characters ? string.Concat(characters.Select(c => (string)c!)) : null).IsEqualTo(picks);
+	}
+
+	/// <summary>
+	/// Visual Studio asks for completions when a character is deleted, too, and says so (<c>_vs_invokeKind</c> 2): Backspace in an empty line listed everything there is.
+	/// </summary>
+	/// <remarks>1 is a typed character and 0 is Ctrl+Space, at the same place, which both must get the list.</remarks>
+	[Test]
+	[Arguments(0, true)]
+	[Arguments(1, true)]
+	[Arguments(2, false)]
+	public async Task A_deleted_character_opens_no_menu(int kind, bool listed)
+	{
+		using var editor = new Editor();
+		editor.Open(Untitled, "total = 1\n");
+		editor.Published();
+
+		var asked = At(Untitled, 1, 0);
+		asked["context"] = new JsonObject { ["triggerKind"] = 1, ["_vs_invokeKind"] = kind };
+		await Assert.That(editor.Request("textDocument/completion", asked)["result"] is JsonArray).IsEqualTo(listed);
+	}
 	/// <summary>
 	/// A hover comes in the format the editor names first of those it takes, as the protocol has it. One that names plain text would show the marks of
 	/// Markdown as they are; Visual Studio and Visual Studio Code name Markdown first, and color what is in it.

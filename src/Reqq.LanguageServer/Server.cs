@@ -48,7 +48,7 @@ public sealed partial class Server
 	readonly ModuleResolver? files;
 	readonly Dictionary<string, Document> documents = new(StringComparer.Ordinal);
 	readonly OpenFolders folders = new();
-	bool initialized, shutDown, linksCodes, relates, recolors, plainHover, hasStatusBar, takesSnippets;
+	bool initialized, shutDown, linksCodes, relates, recolors, plainHover, hasStatusBar, takesSnippets, picksByBlank;
 
 	/// <summary>The requests not answered yet, in order. <c>ColorsOf</c> is the document whose text the answer is only good for: one whose colors are asked for, or a name of which is to change; null for one that a change of the document leaves as it was.</summary>
 	readonly List<(JsonNode Id, string? ColorsOf, Func<JsonNode?> Answer)> asked = [];
@@ -359,7 +359,9 @@ public sealed partial class Server
 		recolors = (parameters["capabilities"] as JsonObject)?["workspace"]?["semanticTokens"]?["refreshSupport"]?.GetValue<bool>() == true;
 		// The formats the editor takes, the one it likes best first. Without a list it gets Markdown, as editors did before there was one.
 		plainHover = (parameters["capabilities"] as JsonObject)?["textDocument"]?["hover"]?["contentFormat"] is JsonArray { Count: > 0 } formats && Text(formats[0]) == "plaintext";
-		takesSnippets = (parameters["capabilities"] as JsonObject)?["textDocument"]?["completion"]?["completionItem"]?["snippetSupport"]?.GetValue<bool>() == true;
+		// Visual Studio puts a snippet's marks into the text. Its extension knows the one there is, and asks for it.
+		picksByBlank = Text((parameters["initializationOptions"] as JsonObject)?["callCaret"]) == "true";
+		takesSnippets = picksByBlank || (parameters["capabilities"] as JsonObject)?["textDocument"]?["completion"]?["completionItem"]?["snippetSupport"]?.GetValue<bool>() == true;
 		marksByPlace = (parameters["capabilities"] as JsonObject)?["textDocument"]?["signatureHelp"]?["signatureInformation"]?["parameterInformation"]?["labelOffsetSupport"]?.GetValue<bool>() == true;
 		// The protocol wants the longer answer only for an editor that says it asks first whether there can be another name.
 		var asksFirst = (parameters["capabilities"] as JsonObject)?["textDocument"]?["rename"]?["prepareSupport"]?.GetValue<bool>() == true;
@@ -588,6 +590,9 @@ public sealed partial class Server
 	{
 		if (!documents.TryGetValue(Text(parameters["textDocument"]?["uri"]) ?? "", out var document) || parameters["position"] is not { } position)
 			return () => null;
+		// Visual Studio asks when a character was deleted too (2), which no other editor does: Backspace in an empty line would open the menu.
+		if ((parameters["context"] as JsonObject)?["_vs_invokeKind"] is JsonValue invoked && invoked.TryGetValue<int>(out var how) && how == 2)
+			return () => null;
 		var text = document.Text;
 		var path = document.Path;
 		var caret = Offset(text, position["line"]!.GetValue<int>(), position["character"]!.GetValue<int>());
@@ -595,6 +600,11 @@ public sealed partial class Server
 		{
 			var items = new JsonArray();
 			var references = LookAt(document);
+			// As in C# there, but only after a dot: elsewhere the word may be a new variable's, as in 't = 1', which must not become 'total = 1'.
+			var word = caret;
+			while (word > 0 && (text[word - 1] == '_' || char.IsLetterOrDigit(text[word - 1])))
+				word--;
+			var blankPicks = picksByBlank && word > 0 && text[word - 1] == '.';
 			foreach (var item in EngineFor(document).Complete(text, caret, path, grantUses: true, references).Items)
 			{
 				// Of names that fit what is typed as well, the script's own come first and .NET's many types last.
@@ -626,6 +636,8 @@ public sealed partial class Server
 					shown["commitCharacters"] = new JsonArray();
 				}
 
+				if (blankPicks)
+					shown["commitCharacters"] = new JsonArray(" ");
 				items.Add((JsonNode)shown);
 			}
 
