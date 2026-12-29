@@ -2856,7 +2856,8 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 	- *Not in a script,* nor in a `#load`: there `address shell` says it in words (§2).
 	- *A real shell, unlike `address shell`* (§12): that has none so that a value can't become a command. Here the user typed the whole line, there are no holes, and
 		`dir` and pipes are what one types it for. It gives no power that `address shell` hasn't, which can start `sh`.
-	- *Ctrl+C is the command's:* the console gives it the key, and `reqq` waits. To kill it would end a Python for the key that stops one line of it.
+	- *Ctrl+C is the command's:* the console gives it the key, and `reqq` waits. To kill it would end a Python for the key that stops one line of it. A command that ended by it
+		has an exit code that says so (-1073741510 on Windows, 130 elsewhere), which is not said.
 	- *The host runs it* (`ReplLoop.Shell`), as with `#address`. One that doesn't has no `!`.
 	- *In the editor* such a line is not colored, completed or given its closing brackets, and Enter always runs it.
 - **`use` does not last past its entry**, and need not: it states what code needs, and grants
@@ -3948,3 +3949,4 @@ Open questions elsewhere:
 - 2026-12-29: §13, *Editors*: help with a call's arguments, from the language server. The hosting API has `ReqqEngine.DescribeCall`.
 - 2026-12-29: §13: help with a call's arguments in the REPL too. The hosting API has `ReqqSession.DescribeCall`.
 - 2026-12-29: §13: `!git status` in the REPL runs a command in the platform's shell (`ReplLoop.Shell`). New diagnostic RQ9011.
+- 2026-12-29: §13: the exit code of a `!` command that Ctrl+C ended is not said.
