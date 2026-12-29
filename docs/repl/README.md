@@ -39,7 +39,9 @@ At a console, an entry is edited whole, in as many lines as it takes:
 	completes the word before the caret, in a string or a comment too; with the list open, Tab or
 	Enter picks the item, and puts a blank after a keyword that needs something after it. A method or a procedure
 	comes with its brackets, and the caret between them if there is something to pass:
-	`int.TryPa` becomes `int.TryParse()`.
+	`int.TryPa` becomes `int.TryParse()`. Typing `(` picks it too.
+- **Brackets and quotes** close themselves: `(` gives `()` with the caret in between, and typing the closing one goes over it. **Backspace** in an empty
+	pair takes both. Enter runs the entry from inside the brackets too; for a call over several lines, use Shift+Enter.
 - **Ctrl+D**, or **Ctrl+Z** on Windows, at an empty prompt ends the REPL with 0.
 
 The entry is colored as you type: keywords, types, numbers, strings, comments and directives,
