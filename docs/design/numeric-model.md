@@ -21,7 +21,7 @@ Status: **draft**, living document. Part of the [language design](language-desig
 - **Numbers work exactly like C#**: the same types, literals, promotions, implicit and
 	explicit conversions, and user-defined `implicit`/`explicit` operators.
 - **No silent coercion.** `"10" + 1` is a compile-time error (or a run-time error on dynamic
-	values). Turning a string into a number is always explicit: `int.Parse(s)`.
+	values). Turning a string into a number is always explicit: `int(s)`.
 - **Arithmetic and concatenation never share an operator.** `+` is arithmetic only;
 	concatenation is blank, abuttal or `||`. This removes both the JavaScript footgun
 	(`"10" + 1`) and the C# one (`"a" + 1 + 2` is `"a12"` but `1 + 2 + "a"` is `"3a"`).
@@ -116,11 +116,25 @@ Instead, a **functional cast** uses the type name as a call:
 ```rexx
 n = int(3.9)           -- 3, explicit conversion
 b = byte(n)            -- explicit; overflow behaviour per §6
-s = int("10")          -- error RQ0145: no conversion from string to int; did you mean int.Parse("10")?
+t = int("10")          -- 10, read from text
 ```
 
-`int(x)` performs exactly the conversion C#'s `(int)x` would, and nothing more. It never
-parses strings.
+`int(x)` performs exactly the conversion C#'s `(int)x` would. Of a string, which C# does not cast, it
+reads the number (*decided and built 2026-12-29*).
+
+- **Why it reads text.** Until then `int("10")` was RQ0145, which pointed to `int.Parse`: the cast was C#'s and nothing
+	more. But C#'s rule is about C#'s syntax, and the text is no silent coercion here (principle 3), as the script says
+	`int`. Rexx reads a number from text everywhere, so the word for it should be short (principle 8).
+- **One rule:** `T(text)` reads what a typed `parse` target `x as T` reads
+	([language design §7](language-design.md#parsing-text-parse)), by the same code (`TextReading`): a type that is
+	`ISpanParsable`, or an enum by a member's name; blanks around it left out; in the script's culture, where `int.Parse` takes the
+	thread's. Text that can't be read, or none, is RQ1012, whatever `#checked` says: a misread text is no overflow.
+- `Nullable of int(text)` is null for no text, as `x as int?` is.
+- A constructor that takes the text wins, and so does a type's own explicit operator from `string`. A type that is not
+	`ISpanParsable` but has a `Parse(string)` is still RQ0145.
+- A `dynamic` value that holds text is read by a cast to a keyword type or an enum. An `object`'s cast is unboxing, and stays it.
+- **`int('5')` is RQ0230.** Both quotes make a string in Rexx, and here it would silently be 53. Only for a digit written in the
+	cast: a `char` variable's code, and a letter's, are asked for on purpose.
 
 - It works for every keyword type, the named numeric types of §3 (`Half`, `Int128`, `UInt128`,
 	`BigInteger`, `Complex`) included, and a user-defined `explicit` operator counts:
@@ -151,9 +165,8 @@ parses strings.
 		make a constructor call, as before.
 	- A null literal is never cast: `Foo(null)` that no constructor takes is the constructors'
 		error, not a null.
-	- Text that no constructor takes, on a type with a `Parse`, is RQ0145, as `int("10")` is:
-		`TimeSpan("1:30")` points to `TimeSpan.Parse`. With no cast at all, the error is the
-		constructors' (RQ0102 or RQ0130).
+	- Text that no constructor takes is read, as by `int("10")`: `TimeSpan("1:30")`. With no cast at
+		all, the error is the constructors' (RQ0102 or RQ0130).
 	- *Not yet:* a `dynamic` value is matched against the constructors alone when the line runs;
 		the fallback to the cast is not made there.
 
@@ -161,7 +174,7 @@ parses strings.
 
 - Number → string happens **only** through concatenation and interpolation, and is the one
 	implicit conversion to string in the language.
-- String → number is **always** an explicit call: `int.Parse`, `double.TryParse`, ….
+- String → number is **always** explicit: the cast `int(s)`, or .NET's `int.Parse`, `double.TryParse`, ….
 
 ## 5. Operators
 
@@ -496,3 +509,6 @@ Decided (2026-12-11): the functional cast for keyword types and enums (§4).
 - 2026-12-23: §7: a cast of a `dynamic` value (`long(d)`, `Half(d)`) finds the explicit operators the
 	types define, as C#'s `(long)d` and a declared value's cast do; it took the predefined
 	conversions only, so a `BigInteger`, `Half` or `Int128` in a `dynamic` did not cast.
+- 2026-12-29: §4 a cast of a string reads it, by the rule and the code of a typed `parse` target, for every type one takes;
+	RQ0145 is left for a type with only a `Parse` of its own, and RQ0230 is new: `int('5')`. **Breaking:** `int('5')` was 53, and a
+	`dynamic` value that holds text threw `InvalidCastException` in a cast to a number.

@@ -340,7 +340,7 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0144: parentheses after a field or a property, which cannot be called; the argument is its name.</summary>
 	NotAMethod = 144,
 
-	/// <summary>RQ0145: a functional cast of text to a type that parses it instead; the argument is the type.</summary>
+	/// <summary>RQ0145: a functional cast of text to a type that a cast does not read, as it is not <c>ISpanParsable</c>, but that has a <c>Parse</c>; the argument is the type.</summary>
 	CastIsNotParse = 145,
 
 	/// <summary>RQ0146: <c>do over</c> a value that is not a collection; the arguments are its type and why.</summary>
@@ -639,6 +639,9 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0229: a <c>select</c> that is a value, whose values have no type that all of them convert to (language design §7); the argument is their types, or null when none has one.</summary>
 	UntypedSelect = 229,
 
+	/// <summary>RQ0230: a cast of a digit in single quotes to a number, <c>int('5')</c>, which would be the character's code and not the digit; the arguments are the type and the digit.</summary>
+	CastOfDigit = 230,
+
 	/// <summary>RQ0666: a <c>jump</c> without <c>anyway</c>, where <c>#dijkstra on</c> asks for this warning.</summary>
 	JumpConsideredHarmful = 666,
 }
@@ -848,7 +851,8 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.EnvironmentTakesNoInput => $"The address environment '{Argument}' takes no input: its host decides which do.",
 		DiagnosticCode.CommandInputType => $"A command's input is a string, or a sequence of values, a line for each (not of bytes), and this is {Argument}. For a value's text, write $\"{{value}}\".",
 		DiagnosticCode.LeavesFinally => $"'{Argument}' cannot leave a 'finally', which runs while its block is already being left: move it after the 'try'.",
-		DiagnosticCode.CastIsNotParse => $"A cast does not read text: no conversion from string to {Argument}. Did you mean '{Argument}.Parse(…)'?",
+		DiagnosticCode.CastIsNotParse => $"A cast cannot read this type from text: no conversion from string to {Argument}. Did you mean '{Argument}.Parse(…)'?",
+		DiagnosticCode.CastOfDigit => $"'{Argument2}' in single quotes is a character, and its cast is its code, {(int)Argument2![0]}. For the number, use double quotes: '{Argument}(\"{Argument2}\")'.",
 		DiagnosticCode.AsyncNotTask => $"{Argument} is async, so it gives a Task, which '{Argument2}' does not return: nothing could await it, and an error in it would surface only when the run ends.",
 		DiagnosticCode.ExposedNotAssignable => Argument2 is null
 			? $"'{Argument}' is exposed by the host to be read: it gave no setter, so a script cannot assign it."

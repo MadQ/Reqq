@@ -285,6 +285,9 @@ public sealed class BoundConversion(SyntaxNode syntax, BoundExpression operand, 
 	/// <summary>Whether a numeric conversion that does not fit throws (<c>#checked on</c>, the default) rather than wraps.</summary>
 	public bool IsChecked { get; } = isChecked;
 
+	/// <summary>For <see cref="ConversionKind.FromDynamic"/>, whether text is read as the type, in the script's culture (<see cref="DynamicSite.Cast"/>): a cast the script writes, <c>int(d)</c>, and no other conversion.</summary>
+	public bool ReadsText { get; init; }
+
 	/// <summary>
 	/// For an array literal with a spread and for a dictionary literal, which are lowered to calls, the elements as bound,
 	/// as <see cref="BoundArrayCreation.CollectionElements"/> has them; default for any other conversion. The tiers never read them.

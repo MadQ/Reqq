@@ -105,6 +105,10 @@ public abstract class DynamicSite
 	/// <exception cref="InvalidCastException">The run-time type does not convert implicitly to the site's type.</exception>
 	public virtual ReqqValue Convert(ReqqValue value) => throw NotThisSite(nameof(Convert));
 
+	/// <summary>A <c>dynamic</c> <paramref name="value"/> cast to the site's type, <c>int(d)</c>: read from it in <paramref name="culture"/> when it is text (<see cref="TextReading"/>), else as <see cref="Convert"/> does.</summary>
+	/// <exception cref="ReqqException">RQ1012: the type cannot read the text.</exception>
+	public virtual ReqqValue Cast(ReqqValue value, System.Globalization.CultureInfo culture) => throw NotThisSite(nameof(Cast));
+
 	InvalidOperationException NotThisSite(string method) =>
 		new($"{GetType().Name} is not a site that is called with {method}.");
 }

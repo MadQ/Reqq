@@ -66,6 +66,8 @@ Non-goals: running existing Rexx programs unchanged; ANSI Rexx conformance.
 6. **Design for the IL tier from day one.** Every feature must have a static compilation
 	story, even if the first implementation only interprets it.
 7. **Humor is allowed.** In moderation, and never in a way that makes a diagnostic less useful.
+8. **Stay close to Rexx and ARexx,** within reason. Where nothing speaks against it, Reqq does what they do; where it differs, the
+	design says why. (Added 2026-12-29.)
 
 ## 3. Lexical structure
 
@@ -3962,3 +3964,5 @@ Open questions elsewhere:
 - 2026-12-29: §13: the exit code of a `!` command that Ctrl+C ended is not said.
 - 2026-12-29: §13: `#cd` goes to another folder (RQ9012), and `requires`, `#load` and an `interpret`'s modules count from it. An entry that changes the current folder itself now moves its `requires` too. The hosting API has `ReqqSession.Folder`.
 - 2026-12-29: §9 and §13, a fix: the code that a `#load`ed script's procedure interprets counts its `requires` from that script's file, also when an entry calls it, not from the entry's folder.
+- 2026-12-29: §2 a principle more: stay close to Rexx and ARexx, within reason. By it a cast reads text, `int("10")`
+	([numeric model §4](numeric-model.md#cast-syntax-the-functional-cast)).

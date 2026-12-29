@@ -281,11 +281,11 @@ a = "1"
 say a + 1
 ```
 
-Read the number out of the text with `int.Parse`, and join text with a blank or `||`:
+Read the number out of the text with a cast, `int(a)`, and join text with a blank or `||`:
 
 ```rexx
 a = "1"
-say int.Parse(a) + 1
+say int(a) + 1
 say a || 1
 say a 1
 ```

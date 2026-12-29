@@ -53,6 +53,7 @@ sealed class DynamicOperatorBinder : DynamicSite
 	readonly TypeSymbol? target;
 	readonly bool predefinedFirst;
 	Entry[] cache = [];
+	Func<string, System.Globalization.CultureInfo, ReqqValue>? reader;
 
 	DynamicOperatorBinder(TypeScope scope, Shape shape, BinaryOperator binary, UnaryOperator unary, bool isChecked, BoundExpression? left, BoundExpression? right, TypeSymbol? target)
 	{
@@ -151,6 +152,10 @@ sealed class DynamicOperatorBinder : DynamicSite
 			return converted;
 		return Find(value.RuntimeType, null)(value, default);
 	}
+
+	/// <inheritdoc/>
+	public override ReqqValue Cast(ReqqValue value, System.Globalization.CultureInfo culture) =>
+		value.Tag is null && value.AsReference is string text ? (reader ??= TextReading.ReaderOf(target!.ClrType))(text, culture) : Convert(value);
 
 	/// <summary>What the cache is keyed by for an operand: its run-time type when it is <c>dynamic</c>.</summary>
 	static Type? KeyOf(ReqqValue value, BoundExpression? bound) => bound is null && !value.IsNull ? value.RuntimeType : null;

@@ -1,0 +1,15 @@
+-- grant: System.Threading.Tasks.Task
+-- A cast of text around an 'await', in an async procedure, which the IL tier compiles to a state machine: the culture and the run-time site
+-- of a dynamic value are fetched after the wait.
+async procedure word() as string
+	await Task.Delay(1)
+	return "20"
+end
+async procedure loose() as dynamic
+	await Task.Delay(1)
+	return "1"
+end
+async procedure total() as int
+	return 1 + int(await word()) * int(await loose())
+end
+say await total()

@@ -51,6 +51,7 @@ static class Members
 	public static readonly MethodInfo SiteBinary = typeof(DynamicSite).GetMethod(nameof(DynamicSite.Binary), [typeof(ReqqValue), typeof(ReqqValue)])!;
 	public static readonly MethodInfo SiteUnary = typeof(DynamicSite).GetMethod(nameof(DynamicSite.Unary), [typeof(ReqqValue)])!;
 	public static readonly MethodInfo SiteConvert = typeof(DynamicSite).GetMethod(nameof(DynamicSite.Convert), [typeof(ReqqValue)])!;
+	public static readonly MethodInfo SiteCast = typeof(DynamicSite).GetMethod(nameof(DynamicSite.Cast))!;
 
 	// ── Tracing (language design §7) ──
 

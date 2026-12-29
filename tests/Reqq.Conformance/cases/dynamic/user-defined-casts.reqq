@@ -23,13 +23,9 @@ catch as OverflowException
     say "too big"
 end
 
--- Never read from text, and not from a type with no such operator
-try
-    d = "5"
-    say long(d)
-catch e as InvalidCastException
-    say e.Message
-end
+-- Read from text, and not from a type with no such operator
+d = "5"
+say long(d) Int128(d)
 try
     d = TimeSpan.Zero
     say long(d)

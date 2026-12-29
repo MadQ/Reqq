@@ -1,13 +1,14 @@
 # Conversions and casts
 
 A conversion makes a value of one type into a value of another. Reqq converts by itself where C# does, which is where the value
-fits the new type; for anything else you write a cast, a call of the type's name. Text is never read as a number unless you ask.
+fits the new type; for anything else you write a cast, a call of the type's name. A cast also reads a number from text, which never
+happens by itself.
 
 ```rexx
 count = 3
 total as long = count          -- happens by itself
 whole = int(3.9)               -- a cast
-typed = int.Parse("42")        -- reading text
+typed = int("42")              -- reading text
 say total whole typed + 1
 ```
 
@@ -133,7 +134,8 @@ say big note (items is not null)
 
 ## Casts
 
-A cast is a call of the type's name with one value. It converts what C#'s `(int)x` converts, and nothing more. The parenthesis
+A cast is a call of the type's name with one value. It converts what C#'s `(int)x` converts, and it [reads
+text](#reading-a-number-from-text), which C#'s does not. The parenthesis
 follows the name directly: `int (3.9)` is [RQ0140](../diagnostics/RQ0140.md).
 
 ```rexx
@@ -156,6 +158,8 @@ Friday 5
 - **An enum casts to and from a number,** of any type with a keyword, and to another enum. A number that names no member stays a
 	number: `DayOfWeek(42)` is written `42`.
 - **`bool` casts to and from no number.** Write `n <> 0`.
+- **A digit in single quotes is a character,** so `int('5')` would be its code, 53. It is an error, [RQ0230](../diagnostics/RQ0230.md):
+	write `int("5")` for the number. A `char` variable, or a letter, gives its code.
 - **A type's own explicit operator counts,** such as the one from `BigInteger` to `long`.
 - **A cast to a keyword type or an enum takes one value** ([RQ0111](../diagnostics/RQ0111.md)).
 - **`int` cuts and does not round.** To round, call `Math.Round` or `Convert.ToInt32`, which take a half to the even neighbor.
@@ -266,22 +270,34 @@ say TimeSpan(1, 2, 3)          -- a constructor
 
 ## Reading a number from text
 
-A cast never reads text. `int("10")` is [RQ0145](../diagnostics/RQ0145.md), and the message names the way: the type's `Parse`.
+A cast of a string reads it. This works for every number type, and for every other type that a typed [`parse`
+target](parsing.md#targets-are-strings-unless-typed) reads: `bool`, `char`, enums, `DateTime`, `TimeSpan` and more.
 
 ```rexx
--- invalid: RQ0145
-n = int("10")
-```
-
-```rexx
-say int.Parse("10") + 1
+say int("10") + 1 decimal("2.50") * 2
+say DayOfWeek("Friday") TimeSpan("1:30")
 say int.TryParse("ten") default 0
 ```
 
 ```output
-11
+11 5.00
+Friday 01:30:00
 0
 ```
+
+- **Text that cannot be read** is [RQ1012](../diagnostics/RQ1012.md) when the line runs: `int("ten")`, `int("1.5")`, `byte("300")`, and
+	a text that is empty, blank or null. `#checked off` changes nothing here.
+- **Blanks around the value are left out,** and it is read in the script's [culture](source.md#directives).
+- **An enum reads a member's name,** in its own case, and not a number.
+- **`Nullable of int(text)`** gives null for a text that is empty or blank. Text that is no number is still an error.
+- **A `dynamic` value that holds text** is read by a cast to a type with a keyword or to an enum. An `object` is not: `int(o)` [takes
+	out an `int`](#from-object).
+- **A constructor that takes the text wins,** as in `Version("1.2")`.
+- **Only a cast reads.** `n as int = "10"` is [RQ0102](../diagnostics/RQ0102.md), and `"10" * 2` is [RQ0105](../diagnostics/RQ0105.md).
+
+### With .NET's methods
+
+.NET's own `Parse` and `TryParse` take more, such as a number style:
 
 - **`Parse` raises a `FormatException`** when the text is not a number, an `OverflowException` when the number does not fit, and an
 	`ArgumentNullException` when the text is null.
@@ -289,9 +305,8 @@ say int.TryParse("ten") default 0
 	null. This is a [try-call](arguments.md#try-calls), which works for other .NET methods shaped like it too.
 - **With `out`,** `int.TryParse(text, out n)` returns `True` or `False` and puts the number in `n`
 	([arguments](arguments.md)).
-- **An enum's name** is read by `Enum.Parse of DayOfWeek("Friday")`, which needs a grant of `System.Enum`. At a console, `reqq`
-	asks, and [`a` allows it](command.md#grants-a-script-asks-for); the sandbox [can be turned off](command.md#no-sandbox) too.
-	`DayOfWeek("Friday")` is [RQ0102](../diagnostics/RQ0102.md).
+- **Their culture is the thread's,** which `#culture` does not change. A cast reads in the script's.
+- **A type that only has a `Parse`,** and that a cast cannot read, is [RQ0145](../diagnostics/RQ0145.md), which names it.
 
 To split a line and convert its words at once, give [`parse`](parsing.md#targets-are-strings-unless-typed) typed targets.
 A word that cannot be read as its target's type is [RQ1012](../diagnostics/RQ1012.md).

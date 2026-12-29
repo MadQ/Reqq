@@ -26,8 +26,9 @@ end
 forty is not a whole number
 ```
 
-To use a default in place of a bad value, write `int.TryParse(text) default 8080`. A cast does not read text: `int("42")` is an
-error ([RQ0145](../../diagnostics/RQ0145.md)).
+To use a default in place of a bad value, write `int.TryParse(text) default 8080`. When a bad value
+should end the script, a cast is shorter: `int("42")` reads it, and is an error for text that is no number
+([RQ1012](../../diagnostics/RQ1012.md)).
 
 ## Read a number with a fraction
 

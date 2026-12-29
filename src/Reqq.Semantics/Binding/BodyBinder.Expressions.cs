@@ -1049,8 +1049,7 @@ sealed partial class BodyBinder
 
 	/// <summary>
 	/// The functional cast <c>int(x)</c>, <c>DayOfWeek(3)</c> (numeric model §4): one value,
-	/// converted as C#'s <c>(int)x</c> converts it. Text is never parsed: that is RQ0145, which
-	/// points to the type's <c>Parse</c>.
+	/// converted as C#'s <c>(int)x</c> converts it, but for text, which C# does not cast: it is read (<see cref="ReadFromText"/>).
 	/// </summary>
 	BoundExpression BindCast(SyntaxNode call, SyntaxNode callee, TypeSymbol type, List<SyntaxNode> arguments)
 	{
@@ -1062,9 +1061,17 @@ sealed partial class BodyBinder
 		}
 
 		var operand = BindExpression(arguments[0]);
-		if (operand.Type == TypeSymbol.String && type != TypeSymbol.String && Parses(type))
+		if (operand.Type == TypeSymbol.String && ReadFromText(operand, type, call) is { } read)
+			return read;
+
+		if (operand.Type.Kind == TypeKind.Dynamic && ReadsText(type))
+			return new BoundConversion(call, operand, type, ConversionKind.FromDynamic, IsChecked, DynamicOperatorBinder.ForExplicitConversion(program.Types, type, IsChecked)) { ReadsText = true };
+
+		// Both quotes make a string in Rexx, where int('5') is 5: here it would silently be 53. A char variable, or a letter, is cast.
+		if (operand is BoundLiteral { Value: char digit } && char.IsAsciiDigit(digit) && arguments[0].Kind == NodeKind.Literal && type.Kind == TypeKind.Clr && !type.ClrType.IsEnum
+			&& type.ClrType != typeof(char) && type != TypeSymbol.Bool && Parsable(type.ClrType))
 		{
-			Report(DiagnosticCode.CastIsNotParse, call, type.WithoutNullable.Name);
+			Report(DiagnosticCode.CastOfDigit, call, type.Name, digit.ToString());
 			return new BoundError(call);
 		}
 
@@ -1075,6 +1082,33 @@ sealed partial class BodyBinder
 		return converted is BoundLiteral { Value: var value }
 			? new BoundLiteral(call, value, converted.Type)
 			: new BoundConversion(call, converted, converted.Type, ConversionKind.Identity, false);
+	}
+
+	static readonly System.Reflection.MethodInfo TextRead = typeof(TextReading).GetMethod(nameof(TextReading.Read))!;
+	static readonly System.Reflection.MethodInfo TextReadOrNull = typeof(TextReading).GetMethod(nameof(TextReading.ReadOrNull))!;
+	static readonly System.Reflection.MethodInfo TextReadEnum = typeof(TextReading).GetMethod(nameof(TextReading.ReadEnum))!;
+	static readonly System.Reflection.MethodInfo TextReadEnumOrNull = typeof(TextReading).GetMethod(nameof(TextReading.ReadEnumOrNull))!;
+
+	/// <summary>Whether a cast to <paramref name="type"/> reads text: an enum, by a member's name, or a type .NET parses from text, or a nullable one of those, as a typed <c>parse</c> target does.</summary>
+	static bool ReadsText(TypeSymbol type) => type.Kind == TypeKind.Clr && (EnumOf(type) is not null || Parsable(type.WithoutNullable.ClrType));
+
+	/// <summary>
+	/// <c>int(s)</c> of a string (numeric model §4): read in the script's culture by the reader of a typed <c>parse</c> target, <see cref="TextReading"/>.
+	/// RQ0145 for a type that only has a <c>Parse</c> of its own; null, with nothing reported, for one that reads no text.
+	/// </summary>
+	BoundExpression? ReadFromText(BoundExpression text, TypeSymbol type, SyntaxNode call)
+	{
+		if (ReadsText(type))
+		{
+			var method = EnumOf(type) is not null ? (type.IsNullableValue ? TextReadEnumOrNull : TextReadEnum) : type.IsNullableValue ? TextReadOrNull : TextRead;
+			return new BoundMethodCall(call, null, method.MakeGenericMethod(type.WithoutNullable.ClrType),
+				[text, new BoundScriptCulture(call), new BoundLiteral(call, type.WithoutNullable.Name, TypeSymbol.String)]);
+		}
+
+		if (!Parses(type))
+			return null;
+		Report(DiagnosticCode.CastIsNotParse, call, type.WithoutNullable.Name);
+		return new BoundError(call);
 	}
 
 	/// <summary>Whether <paramref name="type"/> (or the type a nullable one wraps) reads a value from text: a static <c>Parse(string)</c>.</summary>
@@ -1093,7 +1127,7 @@ sealed partial class BodyBinder
 			return converted;
 
 		Report(DiagnosticCode.CannotConvert, where, expression.Type.Name, expression.Type == TypeSymbol.String && EnumOf(type) is { } e
-			? $"{type.Name}. To read one from text, use 'parse value … with name as {e.Name}'" : type.Name);
+			? $"{type.Name}. To read one from text, use '{e.Name}(…)'" : type.Name);
 		return new BoundError(expression.Syntax);
 	}
 

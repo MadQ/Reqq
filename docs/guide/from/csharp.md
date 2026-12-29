@@ -103,8 +103,8 @@ parameter. LINQ is written with methods; there is no query syntax.
 | Cast | `(int)d`, `(string)o` | `int(d)`, `string(o)` |
 | `as` | `o as string` | `if o is string then s = string(o)` |
 
-A cast is a call of the type's name. It converts as C#'s `checked` cast does, so a value that doesn't fit is an error, and it does
-not read text: `int.Parse("5")` does that ([RQ0145](../../diagnostics/RQ0145.md)). When the type has a constructor that takes the
+A cast is a call of the type's name. It converts as C#'s `checked` cast does, so a value that doesn't fit is an error. Unlike
+C#'s, it also [reads text](../../language/conversions.md#reading-a-number-from-text): `int("5")`. When the type has a constructor that takes the
 value, the call makes a new object: `List of int(xs)` is a copy. For an interface, go through `dynamic`: `d as dynamic = o`, then
 `e as IEnumerable of int = d`.
 

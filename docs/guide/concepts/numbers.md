@@ -153,7 +153,7 @@ learned at school, write `Math.Round(2.5, AwayFromZero)`.
 
 ## Text is not a number
 
-`"3" + 1` is an error, because it could mean 4 or 31. You say which: `int.Parse("3") + 1`, or `"3" || 1`.
+`"3" + 1` is an error, because it could mean 4 or 31. You say which: `int("3") + 1`, or `"3" || 1`.
 
 Reading and writing also depend on the culture, the habits of a country. On a Belgian machine `1.5` is written `1,5`. Reading is
 where it goes wrong, as the other culture's decimal sign may count as a separator of thousands, and is then skipped:

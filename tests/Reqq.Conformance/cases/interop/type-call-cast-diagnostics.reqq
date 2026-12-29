@@ -1,9 +1,9 @@
 -- invalid: RQ0145 RQ0102 RQ0102
--- grant: Reqq.Conformance.Gauge
--- Calling a type falls back to its cast only when a cast exists. Text a type reads is RQ0145,
--- which points to its Parse, as int("10") does: no constructor of TimeSpan takes a string, and a
--- cast never parses. With no cast, the constructors' error says why: no string converts to a
+-- grant: Reqq.Conformance.Gauge System.Net.Http.Headers.CacheControlHeaderValue,System.Net.Http
+-- Calling a type falls back to its cast only when a cast exists. A cast reads text for a type that is ISpanParsable, as TimeSpan is;
+-- one that only has a Parse is RQ0145, which points to it. With no cast, the constructors' error says why: no string converts to a
 -- Gauge, and a null literal is never cast, so calling a type does not give null for one.
 t = TimeSpan("1:30")
+c = CacheControlHeaderValue("no-cache")
 g = Gauge("x")
 h = Gauge(null)

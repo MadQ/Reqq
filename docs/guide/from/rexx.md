@@ -231,7 +231,8 @@ C:\temp
 He said "hi"
 ```
 
-Single quotes hold one character, not a string ([RQ0005](../../diagnostics/RQ0005.md)).
+Single quotes hold one character, not a string ([RQ0005](../../diagnostics/RQ0005.md)). So `int('5')` would be that character's
+code and not 5, and is an error ([RQ0230](../../diagnostics/RQ0230.md)): write `int("5")`.
 
 ### `=` compares exactly
 
@@ -253,7 +254,7 @@ True
 ```
 
 There is no `==`; writing it is an error. Adding text to a number does not compile either
-([RQ0106](../../diagnostics/RQ0106.md)). Read it as a number: `parse pull n as int`, or `int.Parse(n) + 1`.
+([RQ0106](../../diagnostics/RQ0106.md)). Read it as a number: `parse pull n as int`, or `int(n) + 1`.
 
 ### Names are case-sensitive
 

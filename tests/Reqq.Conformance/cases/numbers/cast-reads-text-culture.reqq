@@ -1,0 +1,5 @@
+#culture nl-BE
+-- A cast reads text in the script's culture, which '#culture' sets, not the thread's: in Dutch (Belgium) the decimal separator is a
+-- comma. A dynamic value's text is read in it too.
+d as dynamic = "2,5"
+say double("1,5") * 2 decimal(d) * 2

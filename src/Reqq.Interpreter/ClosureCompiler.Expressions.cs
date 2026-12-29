@@ -356,6 +356,9 @@ sealed partial class ClosureCompiler
 			case ConversionKind.FromDynamic:
 			{
 				var site = conversion.Site!;
+				// Of a type with a keyword or an enum, whose value nothing changes in place: no copy.
+				if (conversion.ReadsText)
+					return m => site.Cast(operand(m), m.Culture);
 				if (!NeedsCopy(to))
 					return m => site.Convert(operand(m));
 
