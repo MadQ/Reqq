@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-30 18:29 EST (Eastern Standard Time)**
+**2026-12-30 18:58 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `b5c55d4`, a package of the Visual Studio Code extension; before it `322b35b`, the path of `reqq` on Visual Studio 2026's new options page. All 4,140 tests passed on Windows on that one's branch; only the editors' extensions and TUnit (1.96.0) changed after that. No branch waits.
+merged into `dev` and pushed. The last merge is `baaf906`, which raises the version to 0.3.0; it is not published yet. All 4,140 tests passed on Windows with it, and on all five systems on GitHub. No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.2.0, made from `2f9b53ad`, tag `v0.2.0`.
 
@@ -136,6 +136,7 @@ merged into `dev` and pushed. The last merge is `b5c55d4`, a package of the Visu
 | `375a34f` | Visual Studio: Tab, Enter and `(` put in a call with its brackets, a blank picks a member after a dot, the menu stays closed in an empty line, pairs close inside other pairs, and Reqq has a page under *Languages* in the options ([why](../design/visual-studio.md)). Tried by the owner. Not in a published version yet |
 | `322b35b` | Visual Studio 2026: the path of `reqq` is under *Languages > Reqq > Program* in the options, with a line that says which `reqq` is in use; with none set, the box shows the one on the `PATH` ([why](../design/visual-studio.md)). 2022 keeps the old page, not tried there. The page was tried by the owner, the box showing the `PATH`'s one only by the agent. Not in a published version yet |
 | `b5c55d4` | The Visual Studio Code extension takes `minimatch` 11.0.25 (GHSA-p9q2-3w37-w9wr; its patterns come from `reqq` itself, so nobody else could use it). The packaged extension was run in a profile of its own. Not in a published version yet |
+| `baaf906` | The version is 0.3.0 everywhere it is named. The trial run of the workflow *Release* passed, and what it made was used: the command on Windows and Linux x64, the hosting package, a `.rqproj` project. Not published yet |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -312,7 +313,7 @@ Candidates, none started and in no order:
 
 - **A light bulb for *Fetch Packages*** at the error (idea 25 in `dumb-ideas.md`), left out of slice 3 on purpose.
 - **Going public is done** (2026-12-27): repository, site and packages. All four were installed from nuget.org and used on Windows, the command and the SDK on Linux too. Left of it: the prefix `Reqq.`, which the owner wants reserved (a mail to account@nuget.org).
-- **The next release:** not before about 2027-01-04: until 1.0.0 one a week at the most (AGENTS.md, *Git Rules*). Raise the version first, in `Directory.Build.props`; the test `Every_place_names_the_same_version` then says where else. A published one (0.1.0, 0.1.1, 0.2.0) can't be replaced. Every published version gets a tag, `vX.Y.Z`, on the commit it was made from, and a GitHub release (decided 2026-12-27); the workflow makes both, since 0.1.1. `reqq` from its files was started on Windows and Linux x64, not on macOS or Arm.
+- **The next release is 0.3.0, and ready:** not before about 2027-01-04, and the owner starts it (Actions, *Release*, only the first box). When more is merged before, repeat the trial run. The draft of its notes is on the owner's Windows machine only, `artifacts/tmp/notes-0.3.0.md`: after the run, `gh release edit v0.3.0 --notes-file`, then the site. Until 1.0.0 one a week at the most (AGENTS.md, *Git Rules*). For the one after it: raise the version first, in `Directory.Build.props`; the test `Every_place_names_the_same_version` then says where else. A published one (0.1.0, 0.1.1, 0.2.0) can't be replaced. Every published version gets a tag, `vX.Y.Z`, on the commit it was made from, and a GitHub release (decided 2026-12-27); the workflow makes both, since 0.1.1. `reqq` from its files was started on Windows and Linux x64, not on macOS or Arm.
 - **Arm:** the owner runs the REPL on a Raspberry Pi 5, and it works well (2026-12-27). The workflow *Tests* runs on Linux and Windows on Arm since 2026-12-28, and on macOS on Arm all along; all 3,697 pass. On the Pi itself all tests passed too, in 6 minutes (the owner, 2026-12-28).
 - **The site is published by hand, right after a release and only then:** the workflow Site with its box ticked. It shows 0.2.0 now, and `docs/` is ahead of it.
 - **No pull requests for now,** decided 2026-12-27: the owner's sessions go on merging into `dev` themselves, until someone else shows an interest (AGENTS.md, *Git Rules*).
