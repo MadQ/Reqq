@@ -30,7 +30,7 @@
 		<PackageVersion Include="Microsoft.Build.Tasks.Core" Version="17.8.43" />
 
 		<!-- Tests and benchmarks -->
-		<PackageVersion Include="TUnit" Version="1.95.10" />
+		<PackageVersion Include="TUnit" Version="1.96.0" />
 		<PackageVersion Include="Microsoft.ILVerification" Version="11.0.1" />
 		<!-- Runs the editors' grammar as VS Code does, to compare it with the parser (Reqq.Hosting.Tests only). -->
 		<PackageVersion Include="TextMateSharp" Version="3.0.2" />
