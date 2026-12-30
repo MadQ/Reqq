@@ -14,7 +14,9 @@ namespace Reqq.VisualStudio;
 /// <summary>The package, which is there for the options page and the commands that run and debug a script.</summary>
 [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
 [Guid(Id)]
-[ProvideOptionPage(typeof(ReqqOptions), "Reqq", "General", 0, 0, supportsAutomation: true)]
+[ProvideOptionPage(typeof(ReqqOptions), "Reqq", "General", 0, 0, supportsAutomation: true, IsInUnifiedSettings = true)]
+[ProvideSettingsManifest]
+[ProvideService(typeof(ReqqSettings), IsAsyncQueryable = true)]
 [ProvideMenuResource("Menus.ctmenu", 1)]
 [ProvideService(typeof(ReqqLanguage), IsAsyncQueryable = true)]
 [ProvideLanguageService(typeof(ReqqLanguage), ReqqLanguage.Name, 0, DefaultToInsertSpaces = false, ShowCompletion = true, EnableLineNumbers = true, RequestStockColors = true)]
@@ -27,6 +29,7 @@ sealed class ReqqPackage : AsyncPackage
 	protected override async Task InitializeAsync(CancellationToken cancellationToken, IProgress<ServiceProgressData> progress)
 	{
 		AddService(typeof(ReqqLanguage), (_, _, _) => Task.FromResult<object?>(new ReqqLanguage()), promote: true);
+		AddService(typeof(ReqqSettings), (_, _, _) => ReqqSettings.CreateAsync(), promote: true);
 		await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
 		if (await GetServiceAsync(typeof(IMenuCommandService)) is not IMenuCommandService menus)
 			return;
@@ -73,7 +76,7 @@ sealed class ReqqPackage : AsyncPackage
 	}
 }
 
-/// <summary>The page <i>Tools > Options > Reqq</i>. Visual Studio keeps what is set there for the user, not for a folder or a solution.</summary>
+/// <summary>The page <i>Tools > Options > Reqq</i> of Visual Studio 2022; 2026 shows <see cref="ReqqSettings"/> instead. Visual Studio keeps what is set there for the user, not for a folder or a solution.</summary>
 /// <remarks>Public, as Visual Studio hands it to scripts, the <c>DTE.Properties</c> of a macro say, through COM.</remarks>
 [Guid("0b2f3f0f-0f5c-4f5e-8d3b-0d6a5b0c9e11")]
 public sealed class ReqqOptions : DialogPage
@@ -88,6 +91,17 @@ public sealed class ReqqOptions : DialogPage
 		base.OnApply(e);
 		if (e.ApplyBehavior == ApplyKind.Apply)
 			RestartAsync().FileAndForget("reqq/restart");
+	}
+
+	/// <summary>Sets the path, keeps it, and has the server restarted with it.</summary>
+	internal async Task SetPathAsync(string path)
+	{
+		await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+		if (path == Path)
+			return;
+		Path = path;
+		SaveSettingsToStorage();
+		RestartAsync().FileAndForget("reqq/restart");
 	}
 
 	static async Task RestartAsync()

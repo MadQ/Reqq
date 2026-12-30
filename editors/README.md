@@ -85,7 +85,8 @@ artifacts\bin\Reqq.VisualStudio\release\Reqq.VisualStudio.vsix
 Visual Studio with its old list of what the extension has, and then there are colors but no errors.
 
 The errors come from `reqq --language-server`, as they do in Visual Studio Code, and nothing runs because you open it. The extension looks for `reqq` on the `PATH`, or takes
-the full path in *Tools > Options > Reqq*. When there is none, a bar at the top says so.
+the full path in *Tools > Options > Languages > Reqq > Program*, which also says which `reqq` is in use (in Visual Studio 2022: *Tools > Options > Reqq*, without that). When there is none, a bar at the
+top says so.
 
 **An error's page** opens with F1 on the error in the error list, or with *Show Error Help* from its menu: for a script you have open and for a project's build alike. A mistake that both
 find is listed once. For a script you have open, a click on the code (`RQ0100`) does it too, from the version of `reqq` after 0.1.0 on.

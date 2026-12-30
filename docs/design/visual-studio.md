@@ -75,6 +75,9 @@ What to expect to differ from Code:
 - **Options.** A script had the options of plain text, with brackets that don't close themselves, and so no `$` for a `{` either [tried]. The extension registers Reqq as a language
 	(`ReqqLanguage.cs`), which does nothing but give it a page in *Tools > Options > Languages*. Visual Studio's client for language servers doesn't look at *Auto list members* and *Parameter information*
 	[tried], so the extension does (`ReqqPreferences.cs`): off, the menus open only by their keys.
+- **The path of `reqq`** is on the same page in 2026, under *Program* (`registration.json`), with the `reqq` that is in use [tried]. It is an *external* setting: Visual Studio asks the extension for the value
+	and for that line's text (`ReqqSettings.cs`). So the value stays where the page of 2022 keeps it, both show the same one, and nothing had to be moved. *The price:* it isn't in *Edit user settings as JSON*
+	and isn't synced, which a path on one machine shouldn't be. Visual Studio puts such a line above its settings, not below.
 - **Errors.** A server that offers them both pushed and pulled gets each twice [others][cerneala]. Ours only pushes: keep it so.
 - **An error's page.** Visual Studio keeps the link that comes with an error (`codeDescription`) and opens it for F1 in the error list, but doesn't announce that it takes one [local]. So the server
 	sends it there unasked, by the same option as the colors' names. An error of a build has no link: MSBuild reads it from what `reqq` writes, and that form has no place for one. So the
@@ -304,6 +307,7 @@ The extension in 17.14, the lowest version it names. The one here has an evaluat
 - 2026-12-28: the status bar says why a name can't be changed.
 - 2026-12-29: a mistake is one row in Visual Studio's error list, after a build too, and its F1 is Visual Studio's own.
 - 2026-12-29: in Visual Studio, a method comes with its brackets, a blank picks a member after a dot, the menu stays closed in an empty line, and Reqq has a page under *Languages* in the options.
+- 2026-12-30: the path of `reqq` is on the new options page of Visual Studio 2026, which says which `reqq` is in use.
 - 2026-12-30: in Visual Studio, `(` picks what can be called, Enter after a whole word starts the next line, and quotes and braces close between brackets and quotes too.
 
 [lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio

@@ -44,6 +44,12 @@ sealed class ReqqLanguageClient(ErrorRows rows) : ILanguageClient, ILanguageClie
 	public event AsyncEventHandler<EventArgs>? StartAsync;
 	public event AsyncEventHandler<EventArgs>? StopAsync;
 
+	/// <summary>The program that runs as the server; null when none does.</summary>
+	public string? Running { get; private set; }
+
+	/// <summary>Raised when another program runs or would, or none. On any thread.</summary>
+	public event Action? ProgramChanged;
+
 	public string Name => "Reqq";
 	public IEnumerable<string>? ConfigurationSections => null;
 
@@ -90,7 +96,11 @@ sealed class ReqqLanguageClient(ErrorRows rows) : ILanguageClient, ILanguageClie
 		try
 		{
 			if (!loaded)
+			{
+				ProgramChanged?.Invoke();
 				return;
+			}
+
 			if (started && StopAsync is { } stop)
 				await stop.InvokeAsync(this, EventArgs.Empty);
 			rows.Errors.NothingLive();
@@ -121,6 +131,7 @@ sealed class ReqqLanguageClient(ErrorRows rows) : ILanguageClient, ILanguageClie
 		program = ReqqProgram.Find(options.Path, out var problem);
 		if (program is null)
 		{
+			ProgramChanged?.Invoke();
 			await MissingProgramBar.ShowAsync($"Reqq scripts are not checked: {problem}");
 			return;
 		}
@@ -148,7 +159,20 @@ sealed class ReqqLanguageClient(ErrorRows rows) : ILanguageClient, ILanguageClie
 			// Not the folder of the script, which it would keep from being deleted.
 			WorkingDirectory = System.IO.Path.GetDirectoryName(program),
 		});
-		return process is null ? null : new Connection(process.StandardOutput.BaseStream, process.StandardInput.BaseStream);
+		if (process is null)
+			return null;
+		Running = program;
+		process.Exited += (_, _) =>
+		{
+			// Not when the next one runs already.
+			if (server != process)
+				return;
+			Running = null;
+			ProgramChanged?.Invoke();
+		};
+		process.EnableRaisingEvents = true;
+		ProgramChanged?.Invoke();
+		return new Connection(process.StandardOutput.BaseStream, process.StandardInput.BaseStream);
 	}
 
 	public Task OnServerInitializedAsync() => Task.CompletedTask;

@@ -1,0 +1,33 @@
+// What the options of Visual Studio 2026 show of ours, under the "Reqq" that it makes itself for the language (ReqqLanguage). Its format: Common7\IDE\UnifiedSettings\registration.schema.json.
+{
+	"properties": {
+		// "external": the extension is asked for the value and for the text of the message (ReqqSettings).
+		"languages.reqq.program.location": {
+			"type": "external",
+			"title": "The reqq program",
+			"backingStoreDescription": "Kept for this Visual Studio only.",
+			"realtimeNotifications": true,
+			"dynamicMessageIds": ["inUse"],
+			"callback": {
+				"packageId": "5d0c1f0e-6a4b-4f0b-9d0b-6f1c4e0a7b52",
+				"serviceId": "6f2d9c4e-1b7a-4e35-8c60-d94a3f5b2e17"
+			},
+			"properties": {
+				"path": {
+					"type": "string",
+					"format": "path",
+					"pathKind": "file",
+					"title": "Path of reqq",
+					"description": "The full path of the reqq program that checks and runs scripts. When empty, reqq is looked for on the PATH."
+				}
+			}
+		}
+	},
+	"categories": {
+		"languages.reqq.program": {
+			"title": "Program",
+			// Where "Set its path" and anything else that opens the old page goes.
+			"legacyOptionPageId": "0b2f3f0f-0f5c-4f5e-8d3b-0d6a5b0c9e11"
+		}
+	}
+}
