@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-29 18:33 EST (Eastern Standard Time)**
+**2026-12-30 11:32 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `6ec2d9b`, a package the Visual Studio extension is built with. All 4,131 tests passed on Linux, macOS and Windows with `749d6d3`, the merge before it. No branch waits.
+merged into `dev` and pushed. The last merge is `375a34f`, completion and an options page in Visual Studio. All 4,140 tests passed on Windows with it. No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.2.0, made from `2f9b53ad`, tag `v0.2.0`.
 
@@ -132,7 +132,8 @@ merged into `dev` and pushed. The last merge is `6ec2d9b`, a package the Visual 
 | `1022935` | **Breaking:** `int("42")` reads a number from text, as a typed `parse` target does, and so does a cast to any type one takes ([why](../design/numeric-model.md#cast-syntax-the-functional-cast)). A guiding principle more: stay close to Rexx and ARexx, within reason. Not in a published version yet |
 | `b7ded4a` | `#warn off RQ0205` turns a warning or hint off from its line on, and `#warn on` turns it on again, in a script, a module, the REPL's session and the editors ([why](../design/language-design.md#directives)); RQ0060 and RQ0061. `#dijkstra on` is short for `#warn on RQ0666`. A `//` comment may follow a directive. Not in a published version yet |
 | `749d6d3` | A digit in single quotes that becomes a number, `n as int = '5'`, `int('5')` or `'5' * 2`, is the warning RQ0230 ([why](../design/numeric-model.md#cast-syntax-the-functional-cast)). Not in a published version yet |
-| `6ec2d9b` | Microsoft.Build.Tasks.Core, which only building the Visual Studio extension uses, is raised to 17.8.43 for two known vulnerabilities. Its code compiles; **the `.vsix` still has to be built and tried on Windows**. Not in a published version yet |
+| `6ec2d9b` | Microsoft.Build.Tasks.Core, which only building the Visual Studio extension uses, is raised to 17.8.43 for two known vulnerabilities. The `.vsix` was built with it and tried on Windows on 2026-12-30. Not in a published version yet |
+| `375a34f` | Visual Studio: Tab, Enter and `(` put in a call with its brackets, a blank picks a member after a dot, the menu stays closed in an empty line, pairs close inside other pairs, and Reqq has a page under *Languages* in the options ([why](../design/visual-studio.md)). Tried by the owner. Not in a published version yet |
 
 What comes next is the owner's choice: see *Next*.
 
