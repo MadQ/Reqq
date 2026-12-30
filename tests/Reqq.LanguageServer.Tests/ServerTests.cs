@@ -313,14 +313,16 @@ public class ServerTests
 
 	/// <summary>
 	/// What the extension for Visual Studio asks for with <c>callCaret</c>. That editor doesn't announce snippets, and puts their marks into the text: the extension
-	/// looks for <c>$0</c> itself, so it has to be sent there. A blank picks a member, as in C# there.
+	/// looks for <c>$0</c> itself, so it has to be sent there. A blank picks a member, and <c>(</c> anything that can be called, as in C# there.
 	/// </summary>
 	/// <remarks>
-	/// The last two rows are why the blank does so only after a dot: <c>tot</c> may be the start of a new variable's name, which <c>total</c> must not replace,
+	/// The last two rows, and the procedure's, are why the blank does so only after a dot: <c>tot</c> may be the start of a new variable's name, which <c>total</c> must not replace,
 	/// and a keyword that brings its blank would have two. <c>null</c> is for no list of characters at all.
 	/// </remarks>
 	[Test]
-	[Arguments("say int.TryPa|", "TryParse", "TryParse($0)", " ")]
+	[Arguments("say int.TryPa|", "TryParse", "TryParse($0)", " (")]
+	[Arguments("say \"a\".ToUpperI|", "ToUpperInvariant", "ToUpperInvariant()", " (")]
+	[Arguments("greet \"you\"\nprocedure greet(name as string)\n\tsay name\nend\nx = gre|", "greet", "greet($0)", "(")]
 	[Arguments("say \"a\".Len|", "Length", null, " ")]
 	[Arguments("total = 1\ntot|", "total", null, null)]
 	[Arguments("sa|", "say", "say ", "")]

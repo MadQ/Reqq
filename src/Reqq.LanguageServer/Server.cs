@@ -636,8 +636,10 @@ public sealed partial class Server
 					shown["commitCharacters"] = new JsonArray();
 				}
 
-				if (blankPicks)
-					shown["commitCharacters"] = new JsonArray(" ");
+				// A typed bracket picks what it can call. The extension puts in the name for it, without the brackets.
+				var called = picksByBlank && inserted != item.Text && inserted.EndsWith(')');
+				if (blankPicks || called)
+					shown["commitCharacters"] = new JsonArray([.. blankPicks ? [" "] : Array.Empty<JsonNode>(), .. called ? ["("] : Array.Empty<JsonNode>()]);
 				items.Add((JsonNode)shown);
 			}
 

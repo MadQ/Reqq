@@ -52,14 +52,21 @@ sealed class CompletionPick : IAsyncCompletionCommitManager
 
 	public CommitResult TryCommit(IAsyncCompletionSession session, ITextBuffer buffer, CompletionItem item, char typedChar, CancellationToken token)
 	{
-		if (!item.InsertText.EndsWith(Mark, StringComparison.Ordinal))
+		var word = session.ApplicableToSpan.GetSpan(buffer.CurrentSnapshot);
+		// Enter after a word that is all there is for the next line, as a line often ends in one, without the ';' of C#.
+		if (typedChar == '\n' && word.GetText() == item.InsertText)
+			return new(true, CommitBehavior.RaiseFurtherReturnKeyAndTabKeyCommandHandlers);
+		// A call that takes nothing brings both brackets, which a typed one would come after.
+		var brackets = item.InsertText.EndsWith(Mark, StringComparison.Ordinal) ? Mark : typedChar == '(' && item.InsertText.EndsWith("()", StringComparison.Ordinal) ? "()" : null;
+		if (brackets is null)
 			return CommitResult.Unhandled;
-		buffer.Replace(session.ApplicableToSpan.GetSpan(buffer.CurrentSnapshot), item.InsertText.Substring(0, item.InsertText.Length - Mark.Length));
+		buffer.Replace(word, item.InsertText.Substring(0, item.InsertText.Length - brackets.Length));
 		// A blank that picks it follows the name, which is then not called.
-		if (typedChar != ' ')
-			TypeAsync(session.TextView, '(').FileAndForget("reqq/pick");
-
-		return CommitResult.Handled;
+		if (typedChar == ' ')
+			return CommitResult.Handled;
+		TypeAsync(session.TextView, '(').FileAndForget("reqq/pick");
+		// A bracket that picks it is typed that way too, and not by the editor, which then doesn't show what the call takes.
+		return new(true, CommitBehavior.SuppressFurtherTypeCharCommandHandlers);
 	}
 
 	/// <summary>Types a character, once the pick is done and before the next key. The editor then closes the bracket, lets ')' be typed over, and shows what the call takes, which it doesn't for a text put in.</summary>

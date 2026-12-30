@@ -69,7 +69,7 @@ takes the full path in the setting `reqq.path`.
 `visualstudio/` is an extension for Visual Studio 2026. It shows a script's errors as you type, completes names, says what a name is under the mouse, goes
 to definitions (F12), finds references (Shift+F12), renames (Ctrl+R, Ctrl+R), and gives the words the colors they have in C#. It also closes brackets and quotes, comments lines out, and indents.
 
-Tab and Enter pick a name from the menu, and a method comes with its brackets. After a dot, a blank picks it too. *Tools > Options > Languages > Reqq* has the tabs, the line numbers and the closing
+Tab and Enter pick a name from the menu, and a method comes with its brackets. After a dot, a blank picks it too, and `(` picks anything that can be called. *Tools > Options > Languages > Reqq* has the tabs, the line numbers and the closing
 brackets, and *Auto list members* and *Parameter information*: turn those off, and the menus open only with Ctrl+Space and Ctrl+Shift+Space.
 
 Download `reqq-visualstudio-….vsix` from the [newest release](https://github.com/MadQ/Reqq/releases/latest) and double-click it. It isn't signed, and the installer says so.
