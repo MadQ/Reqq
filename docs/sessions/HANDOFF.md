@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-30 18:22 EST (Eastern Standard Time)**
+**2026-12-30 18:29 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `322b35b`, the path of `reqq` on Visual Studio 2026's new options page. All 4,140 tests passed on Windows on its branch; only the extension changed after that. No branch waits.
+merged into `dev` and pushed. The last merge is `b5c55d4`, a package of the Visual Studio Code extension; before it `322b35b`, the path of `reqq` on Visual Studio 2026's new options page. All 4,140 tests passed on Windows on that one's branch; only the editors' extensions and TUnit (1.96.0) changed after that. No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.2.0, made from `2f9b53ad`, tag `v0.2.0`.
 
@@ -135,6 +135,7 @@ merged into `dev` and pushed. The last merge is `322b35b`, the path of `reqq` on
 | `6ec2d9b` | Microsoft.Build.Tasks.Core, which only building the Visual Studio extension uses, is raised to 17.8.43 for two known vulnerabilities. The `.vsix` was built with it and tried on Windows on 2026-12-30. Not in a published version yet |
 | `375a34f` | Visual Studio: Tab, Enter and `(` put in a call with its brackets, a blank picks a member after a dot, the menu stays closed in an empty line, pairs close inside other pairs, and Reqq has a page under *Languages* in the options ([why](../design/visual-studio.md)). Tried by the owner. Not in a published version yet |
 | `322b35b` | Visual Studio 2026: the path of `reqq` is under *Languages > Reqq > Program* in the options, with a line that says which `reqq` is in use; with none set, the box shows the one on the `PATH` ([why](../design/visual-studio.md)). 2022 keeps the old page, not tried there. The page was tried by the owner, the box showing the `PATH`'s one only by the agent. Not in a published version yet |
+| `b5c55d4` | The Visual Studio Code extension takes `minimatch` 11.0.25 (GHSA-p9q2-3w37-w9wr; its patterns come from `reqq` itself, so nobody else could use it). The packaged extension was run in a profile of its own. Not in a published version yet |
 
 What comes next is the owner's choice: see *Next*.
 
