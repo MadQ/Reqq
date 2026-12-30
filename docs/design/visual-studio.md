@@ -78,6 +78,8 @@ What to expect to differ from Code:
 - **The path of `reqq`** is on the same page in 2026, under *Program* (`registration.json`), with the `reqq` that is in use [tried]. It is an *external* setting: Visual Studio asks the extension for the value
 	and for that line's text (`ReqqSettings.cs`). So the value stays where the page of 2022 keeps it, both show the same one, and nothing had to be moved. *The price:* it isn't in *Edit user settings as JSON*
 	and isn't synced, which a path on one machine shouldn't be. Visual Studio puts such a line above its settings, not below.
+	When no path is set, the box shows the `reqq` found on the `PATH`, since its *[…]* opens in the folder of what the box holds [tried], and nothing else can say where. Emptying the box, or choosing
+	that same file, leaves the path unset, so that the `PATH` is still followed.
 - **Errors.** A server that offers them both pushed and pulled gets each twice [others][cerneala]. Ours only pushes: keep it so.
 - **An error's page.** Visual Studio keeps the link that comes with an error (`codeDescription`) and opens it for F1 in the error list, but doesn't announce that it takes one [local]. So the server
 	sends it there unasked, by the same option as the colors' names. An error of a build has no link: MSBuild reads it from what `reqq` writes, and that form has no place for one. So the

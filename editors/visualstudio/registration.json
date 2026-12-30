@@ -18,7 +18,7 @@
 					"format": "path",
 					"pathKind": "file",
 					"title": "Path of reqq",
-					"description": "The full path of the reqq program that checks and runs scripts. When empty, reqq is looked for on the PATH."
+					"description": "The full path of the reqq program that checks and runs scripts. Unless another one is set, this is the reqq on the PATH; empty the box to go back to that one."
 				}
 			}
 		}

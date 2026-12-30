@@ -47,13 +47,24 @@ sealed class ReqqSettings : IExternalSettingsProvider
 	public event EventHandler? ErrorConditionResolved;
 #pragma warning restore CS0067
 
-	/// <summary>The path, which is the only setting there is.</summary>
-	public async Task<ExternalSettingOperationResult<T>> GetValueAsync<T>(string moniker, CancellationToken cancellationToken) where T : notnull =>
-		ExternalSettingOperationResult.ConvertSuccessResult<T>((await ReqqPackage.OptionsAsync()).Path);
+	/// <summary>The path, which is the only setting there is; when none is set, that of the <c>reqq</c> on the PATH.</summary>
+	/// <remarks>The button beside the box opens its dialog in the folder of what the box holds, and there is no other way to say where.</remarks>
+	public async Task<ExternalSettingOperationResult<T>> GetValueAsync<T>(string moniker, CancellationToken cancellationToken) where T : notnull
+	{
+		var set = (await ReqqPackage.OptionsAsync()).Path;
+		return ExternalSettingOperationResult.ConvertSuccessResult<T>(string.IsNullOrWhiteSpace(set) ? OnPath() ?? "" : set);
+	}
 
 	public async Task<ExternalSettingOperationResult> SetValueAsync<T>(string moniker, T value, CancellationToken cancellationToken) where T : notnull
 	{
-		await (await ReqqPackage.OptionsAsync()).SetPathAsync(value as string ?? "");
+		var path = (value as string ?? "").Trim();
+		// The one the box shows when none is set: the PATH is still followed then.
+		if (string.Equals(path, OnPath(), StringComparison.OrdinalIgnoreCase))
+			path = "";
+		await (await ReqqPackage.OptionsAsync()).SetPathAsync(path);
+		// An emptied box shows the one on the PATH again, also when nothing was set before.
+		if (path.Length == 0)
+			ShowAgainAsync().FileAndForget("reqq/settings");
 		return await ExternalSettingOperationResult.SuccessResultTask();
 	}
 
@@ -72,6 +83,15 @@ sealed class ReqqSettings : IExternalSettingsProvider
 		throw new NotSupportedException();
 
 	public Task OpenBackingStoreAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+	/// <summary>Has the box ask for the value again, a moment later: Visual Studio takes no notice of it while it is still setting one.</summary>
+	async Task ShowAgainAsync()
+	{
+		await Task.Delay(300);
+		SettingValuesChanged?.Invoke(this, ExternalSettingsChangedEventArgs.SomeOrAll);
+	}
+
+	static string? OnPath() => ReqqProgram.Find("", out _);
 
 	/// <summary>The version the file names, without the commit after it; empty when it names none.</summary>
 	static string Version(string program)
