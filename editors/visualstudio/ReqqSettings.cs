@@ -59,7 +59,7 @@ sealed class ReqqSettings : IExternalSettingsProvider
 	{
 		var path = (value as string ?? "").Trim();
 		// The one the box shows when none is set: the PATH is still followed then.
-		if (string.Equals(path, OnPath(), StringComparison.OrdinalIgnoreCase))
+		if (OnPath() is { } onPath && string.Equals(FullPath(path), onPath, StringComparison.OrdinalIgnoreCase))
 			path = "";
 		await (await ReqqPackage.OptionsAsync()).SetPathAsync(path);
 		// An emptied box shows the one on the PATH again, also when nothing was set before.
@@ -91,7 +91,10 @@ sealed class ReqqSettings : IExternalSettingsProvider
 		SettingValuesChanged?.Invoke(this, ExternalSettingsChangedEventArgs.SomeOrAll);
 	}
 
-	static string? OnPath() => ReqqProgram.Find("", out _);
+	static string? OnPath() => FullPath("");
+
+	/// <summary>The program that <paramref name="set"/> leads to, spelled as the dialog would: a folder on the PATH may have '/' or '..' in it, and a pasted path quotes around it.</summary>
+	static string? FullPath(string set) => ReqqProgram.Find(set, out _) is { } program ? System.IO.Path.GetFullPath(program) : null;
 
 	/// <summary>The version the file names, without the commit after it; empty when it names none.</summary>
 	static string Version(string program)
