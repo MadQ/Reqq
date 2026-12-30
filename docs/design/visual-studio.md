@@ -229,6 +229,9 @@ Other languages show the range: PeachPie's documentation says Visual Studio open
 - **Breakpoints in a script** that `reqq` runs work with the .NET debugger too, in both editors [tried]: `reqq --debug` compiles the script as `--build --debug` does, and loads the code
 	with its PDB, both from memory. *Agreed 2026-12-26.* It stops in modules and lambdas, steps from one into the other and back, and passes over Reqq's own code when `reqq` is a Release build. The sandbox stays.
 	Runs without `--debug` are as they were.
+- **Ctrl+C is not shown as an error** of the script. It is an exception that leaves the script's code, and a debugger with *Just My Code* stops at those. So the script's thread catches a cancellation in a method
+	of its own, with .NET's `DebuggerDisableUserUnhandledExceptions` [docs][unhandled]. Errors are caught elsewhere, so the debugger stops where they are thrown, as before. *Not yet:* the body of an `async` call, which
+	the runtime catches, and a cancellation that .NET code wrapped, as `List.Sort` does.
 - *Set aside:* a debug adapter of our own, for the Debug Adapter Protocol, which would serve Code and Visual Studio both [docs][dap]. It is a whole debugger to write, and what it would give beyond this is little:
 	watches in Reqq and not C#, the code of an `interpret`, and editors such as VSCodium, where Microsoft's debugger may not be used. It is [idea 24](dumb-ideas.md).
 - **In Code,** F5 debugs the script in the editor with no `launch.json`. Without the C# extension it says so and offers its page: the extension is not required, as all else works without it.
@@ -291,7 +294,9 @@ The extension in 17.14, the lowest version it names. The one here has an evaluat
 - 2026-12-27: F1 on an `RQnnnn` in the error list opens its page, after a build too.
 - 2026-12-28: the status bar says why a name can't be changed.
 - 2026-12-29: a mistake is one row in Visual Studio's error list, after a build too, and its F1 is Visual Studio's own.
+- 2026-12-29: a debugger no longer shows Ctrl+C as an error of the script.
 
+[unhandled]: https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.debuggerdisableuserunhandledexceptionsattribute?view=net-11.0
 [lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio
 [experimental]: https://github.com/microsoft/VSExtensibility/blob/main/docs/experimental_apis.md
 [mixed]: https://learn.microsoft.com/en-us/visualstudio/extensibility/visualstudio-extensibility/how-it-works/models/in-proc-extensions?view=visualstudio

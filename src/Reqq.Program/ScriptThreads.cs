@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 
@@ -119,11 +120,34 @@ public static class ScriptThreads
 			try
 			{
 				if (context is null)
-					work();
+					Work();
 				else
-					ExecutionContext.Run(context, static state => ((Action)state!)(), work);
+					ExecutionContext.Run(context, static state => ((Job)state!).Work(), this);
 			}
 			catch (Exception e)
+			{
+				Error = ExceptionDispatchInfo.Capture(e);
+			}
+		}
+
+		/// <summary>
+		/// The work, whose cancellation is caught here, apart from its errors. A debugger with <i>Just My Code</i> stops at an exception that leaves
+		/// the script, as if it were the script's mistake, and a Ctrl+C is none; the attribute tells it to pass over what this method catches.
+		/// </summary>
+		/// <remarks>
+		/// Errors go on to <see cref="Execute"/>, so a debugger still stops where one was thrown, with the script's variables there to see:
+		/// <see cref="Debugger.BreakForUserUnhandledException"/> in a catch of them all would stop only after the script's frames are gone. Within
+		/// <see cref="ExecutionContext.Run"/>, which catches and throws again what gets to it, so the debugger would never see a catch around it.
+		/// </remarks>
+		[DebuggerDisableUserUnhandledExceptions]
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		void Work()
+		{
+			try
+			{
+				work();
+			}
+			catch (Runtime.ReqqCanceledException e)
 			{
 				Error = ExceptionDispatchInfo.Capture(e);
 			}
