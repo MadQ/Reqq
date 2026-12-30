@@ -25,3 +25,7 @@
 ; The templates for "Create a new project".
 [$RootKey$\TemplateEngine\Templates\Reqq]
 "InstalledPath"="$PackageFolder$\Templates"
+
+; Brackets and quotes close themselves, and the language's options have the box for it. ProvideLanguageService (ReqqPackage) has no word for this one.
+[$RootKey$\Languages\Language Services\Reqq]
+"ShowBraceCompletion"=dword:00000001

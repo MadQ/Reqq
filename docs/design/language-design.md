@@ -3052,7 +3052,7 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 	- *A call brings its brackets, since 2026-12-28:* `int.TryPa`, Tab gives `int.TryParse(|)`, with the caret between them, and `xs.ToArr` gives `xs.ToArray()|`, as
 		there is nothing to pass. Not where they are there already, after `call`, before an `of`, or for a method that needs one (`OfType`). Nor where the place takes a function,
 		`words.Select(int.Parse)`: the binder says so, when every overload that fits takes a delegate there. `ScriptCompletion.TextAt` gives any host the text and the caret.
-		An editor gets a snippet, as nothing else in the protocol can place the caret; one without snippets gets the name alone.
+		An editor gets a snippet, as nothing else in the protocol can place the caret; one without snippets gets the name alone. Visual Studio has none, and its extension places the caret itself.
 	- *The REPL closes brackets and quotes, since 2026-12-28,* as the editors do: `(` gives `(|)`, a typed `)` or `"` goes over the one that is there, and Backspace in an
 		empty pair takes both. Nothing is remembered: what is a pair is read from the text, so an entry from the history works too, and a `)` that would leave another bracket
 		open is put in. Typing both gives what it always did. Enter runs an entry whose closing bracket is still to the right of the caret, and adds a line inside `[|]` or a block.

@@ -174,13 +174,17 @@ sealed class ErrorRows : ITableDataSource
 	}
 }
 
-/// <summary>Listens to what the language server says is wrong in the open scripts, on its way to the editor, for <see cref="BuildErrors"/>. Changes nothing of it.</summary>
+/// <summary>
+/// Between the editor and the language server. Listens to what the server says is wrong in the open scripts, for <see cref="BuildErrors"/>, and holds back the questions for menus
+/// that the user doesn't want to open by themselves (<see cref="ReqqPreferences"/>).
+/// </summary>
 /// <remarks>No export: Visual Studio cannot compose a part whose type has a <see cref="JToken"/> in it, which is a list of itself, nor one that imports it.</remarks>
-sealed class LiveErrors(ErrorRows rows) : ILanguageClientMiddleLayer2<JToken>
+sealed class ServerMessages(ErrorRows rows) : ILanguageClientMiddleLayer2<JToken>
 {
-	const string Published = "textDocument/publishDiagnostics", Opened = "textDocument/didOpen", Closed = "textDocument/didClose";
+	const string Published = "textDocument/publishDiagnostics", Opened = "textDocument/didOpen", Closed = "textDocument/didClose",
+		Completion = "textDocument/completion", Help = "textDocument/signatureHelp";
 
-	public bool CanHandle(string methodName) => methodName is Published or Opened or Closed;
+	public bool CanHandle(string methodName) => methodName is Published or Opened or Closed or Completion or Help;
 
 	public async Task HandleNotificationAsync(string methodName, JToken methodParam, Func<JToken, Task> sendNotification)
 	{
@@ -204,5 +208,17 @@ sealed class LiveErrors(ErrorRows rows) : ILanguageClientMiddleLayer2<JToken>
 		return ((int?)start?["line"] + 1 ?? 0, (int?)start?["character"] + 1 ?? 0, (string?)diagnostic["code"] ?? "");
 	}
 
-	public Task<JToken?> HandleRequestAsync(string methodName, JToken methodParam, Func<JToken, Task<JToken?>> sendRequest) => sendRequest(methodParam);
+	public Task<JToken?> HandleRequestAsync(string methodName, JToken methodParam, Func<JToken, Task<JToken?>> sendRequest)
+	{
+		var context = methodParam["context"];
+		var wanted = methodName switch
+		{
+			// 0: Ctrl+Space. The protocol's own word for it, triggerKind 1, is sent for a typed letter too.
+			Completion => ReqqPreferences.ListMembers || (int?)context?["_vs_invokeKind"] is null or 0,
+			// 1: Ctrl+Shift+Space. Help that is shown goes on.
+			Help => ReqqPreferences.ListParameters || (int?)context?["triggerKind"] is null or 1 || (bool?)context?["isRetrigger"] == true,
+			_ => true,
+		};
+		return wanted ? sendRequest(methodParam) : Task.FromResult<JToken?>(null);
+	}
 }

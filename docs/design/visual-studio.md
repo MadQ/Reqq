@@ -63,6 +63,18 @@ What to expect to differ from Code:
 - **A refused rename.** Visual Studio doesn't show the error [tried], and shows the protocol's `window/showMessage` in a bar over the editor, which has to be closed [tried].
 	So the server sends the reason in a message of its own, `reqq/status`, and the extension puts it in the status bar (`StatusMessages.cs`). It asks for that with the option
 	`statusBar`, so an extension that doesn't know the message never gets it.
+- **Completion.** Visual Studio announces no snippets, and puts their marks into the text as they are [tried]. So the extension asks for them with an option, `callCaret`, and picks a call itself
+	(`CompletionPick.cs`): it puts in the name and then *types* the `(`. The editor closes the bracket, lets `)` be typed over and shows what the call takes, which it does for no text that is
+	put in [tried]. With *Automatic brace completion* off there is no `)`, as when one types. A blank picks a member after a dot, as in C#. Elsewhere it doesn't: `t = 1` may name a new variable, and must not become
+	`total = 1`. A typed `(` picks whatever can be called, as in C# and in the REPL. The extension types that one itself too, since Visual Studio shows no parameters after a bracket that picked [tried].
+	Enter after a word typed in full starts the next line, where C# only closes the menu: there a line ends in `;`, here often in a name.
+- **Closing pairs.** Visual Studio closes a pair only before a blank or at the end of a line, unless `language-configuration.json` says before what else (`autoCloseBefore`) [tried]. Without it a `"`
+	between a call's brackets, and a `{` between quotes, stayed alone. The file is the one Visual Studio Code uses.
+- **A menu nobody asked for.** Visual Studio asks for completions when a character is deleted, too (`_vs_invokeKind` 2), so Backspace in an empty line listed everything there is [tried]. The server answers that
+	with nothing, and the extension closes the menu when the last letter before the caret is deleted, except after a dot.
+- **Options.** A script had the options of plain text, with brackets that don't close themselves, and so no `$` for a `{` either [tried]. The extension registers Reqq as a language
+	(`ReqqLanguage.cs`), which does nothing but give it a page in *Tools > Options > Languages*. Visual Studio's client for language servers doesn't look at *Auto list members* and *Parameter information*
+	[tried], so the extension does (`ReqqPreferences.cs`): off, the menus open only by their keys.
 - **Errors.** A server that offers them both pushed and pulled gets each twice [others][cerneala]. Ours only pushes: keep it so.
 - **An error's page.** Visual Studio keeps the link that comes with an error (`codeDescription`) and opens it for F1 in the error list, but doesn't announce that it takes one [local]. So the server
 	sends it there unasked, by the same option as the colors' names. An error of a build has no link: MSBuild reads it from what `reqq` writes, and that form has no place for one. So the
@@ -291,6 +303,8 @@ The extension in 17.14, the lowest version it names. The one here has an evaluat
 - 2026-12-27: F1 on an `RQnnnn` in the error list opens its page, after a build too.
 - 2026-12-28: the status bar says why a name can't be changed.
 - 2026-12-29: a mistake is one row in Visual Studio's error list, after a build too, and its F1 is Visual Studio's own.
+- 2026-12-29: in Visual Studio, a method comes with its brackets, a blank picks a member after a dot, the menu stays closed in an empty line, and Reqq has a page under *Languages* in the options.
+- 2026-12-30: in Visual Studio, `(` picks what can be called, Enter after a whole word starts the next line, and quotes and braces close between brackets and quotes too.
 
 [lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio
 [experimental]: https://github.com/microsoft/VSExtensibility/blob/main/docs/experimental_apis.md

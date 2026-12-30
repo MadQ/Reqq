@@ -48,13 +48,13 @@ sealed class ReqqLanguageClient(ErrorRows rows) : ILanguageClient, ILanguageClie
 	public IEnumerable<string>? ConfigurationSections => null;
 
 	/// <summary>
-	/// Asks the server to call the colors by Visual Studio's own names, and to send what the status bar should show. An older one doesn't know the questions:
-	/// most names then have the text's color, and nothing is sent.
+	/// Asks the server to call the colors by Visual Studio's own names, to send what the status bar should show, and to mark where the caret goes in a call (<see cref="CompletionPick"/>). An older one doesn't know the questions:
+	/// most names then have the text's color, and nothing is sent or marked.
 	/// </summary>
-	public object? InitializationOptions => new Dictionary<string, string> { ["colorNames"] = "visualStudio", ["statusBar"] = "true" };
+	public object? InitializationOptions => new Dictionary<string, string> { ["colorNames"] = "visualStudio", ["statusBar"] = "true", ["callCaret"] = "true" };
 
-	/// <summary>So that a build's errors aren't listed twice.</summary>
-	public object? MiddleLayer { get; } = new LiveErrors(rows);
+	/// <summary>So that a build's errors aren't listed twice, and no menu opens that the user turned off.</summary>
+	public object? MiddleLayer { get; } = new ServerMessages(rows);
 	public object? CustomMessageTarget { get; } = new StatusMessages();
 	public Task AttachForCustomMessageAsync(StreamJsonRpc.JsonRpc rpc) => Task.CompletedTask;
 
@@ -71,6 +71,7 @@ sealed class ReqqLanguageClient(ErrorRows rows) : ILanguageClient, ILanguageClie
 		try
 		{
 			loaded = true;
+			await ReqqPreferences.FollowAsync(CancellationToken.None);
 			await StartServerAsync();
 		}
 		finally

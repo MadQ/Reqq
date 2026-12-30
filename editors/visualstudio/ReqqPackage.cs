@@ -16,6 +16,9 @@ namespace Reqq.VisualStudio;
 [Guid(Id)]
 [ProvideOptionPage(typeof(ReqqOptions), "Reqq", "General", 0, 0, supportsAutomation: true)]
 [ProvideMenuResource("Menus.ctmenu", 1)]
+[ProvideService(typeof(ReqqLanguage), IsAsyncQueryable = true)]
+[ProvideLanguageService(typeof(ReqqLanguage), ReqqLanguage.Name, 0, DefaultToInsertSpaces = false, ShowCompletion = true, EnableLineNumbers = true, RequestStockColors = true)]
+[ProvideLanguageExtension(typeof(ReqqLanguage), ".reqq")]
 [ProvideUIContextRule(ScriptIsActive, "A Reqq script is active", "script", ["script"], ["ActiveEditorContentType:" + ReqqContent.Name])]
 sealed class ReqqPackage : AsyncPackage
 {
@@ -23,6 +26,7 @@ sealed class ReqqPackage : AsyncPackage
 
 	protected override async Task InitializeAsync(CancellationToken cancellationToken, IProgress<ServiceProgressData> progress)
 	{
+		AddService(typeof(ReqqLanguage), (_, _, _) => Task.FromResult<object?>(new ReqqLanguage()), promote: true);
 		await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
 		if (await GetServiceAsync(typeof(IMenuCommandService)) is not IMenuCommandService menus)
 			return;
