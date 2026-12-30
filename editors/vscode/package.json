@@ -2,7 +2,7 @@
 	"name": "reqq",
 	"displayName": "Reqq",
 	"description": "Errors as you type, a run button, debugging, colors, brackets and comments for Reqq scripts (.reqq)",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"publisher": "madq",
 	"author": { "name": "Quinten Martens" },
 	"license": "MIT",

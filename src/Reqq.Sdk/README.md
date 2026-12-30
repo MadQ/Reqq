@@ -13,7 +13,7 @@ dotnet run
 That makes a project, `kettle.rqproj`:
 
 ```xml
-<Project Sdk="Reqq.Sdk/0.2.0" />
+<Project Sdk="Reqq.Sdk/0.3.0" />
 ```
 
 and a script beside it, `main.reqq`:

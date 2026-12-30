@@ -8,7 +8,7 @@
 It isn't in the marketplace. Download `reqq-vscode-….vsix` from the [newest release](https://github.com/MadQ/Reqq/releases/latest) and install it:
 
 ```
-code --install-extension reqq-vscode-0.2.0.vsix
+code --install-extension reqq-vscode-0.3.0.vsix
 ```
 
 Or make the package yourself, in `editors/vscode`, with Node.js on the machine:

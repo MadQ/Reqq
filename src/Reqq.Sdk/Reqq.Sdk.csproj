@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<!--
-		The MSBuild SDK that makes a .rqproj a project (docs/design/visual-studio.md): <Project Sdk="Reqq.Sdk/0.2.0">. It has no
+		The MSBuild SDK that makes a .rqproj a project (docs/design/visual-studio.md): <Project Sdk="Reqq.Sdk/0.3.0">. It has no
 		code of its own. The package holds the files of Sdk/, and the compiler: the `reqq` command, so that who builds a project
 		needs none installed, and the project's SDK version says which compiler it is built with. And the template for 'dotnet new', so that
 		one package brings both, and the version a new project names is its own.
