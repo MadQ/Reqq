@@ -1,5 +1,11 @@
 <h1><img src="resources/banner.png" alt="Reqq" width="640"></h1>
 
+[![Tests](https://img.shields.io/github/actions/workflow/status/MadQ/Reqq/tests.yml?branch=dev&label=tests&logo=github)](https://github.com/MadQ/Reqq/actions/workflows/tests.yml)
+[![NuGet](https://img.shields.io/nuget/v/Reqq.Cli?label=nuget&logo=nuget)](https://www.nuget.org/packages/Reqq.Cli)
+[![.NET 11](https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet)](https://dotnet.microsoft.com/download/dotnet/11.0)
+[![Documentation](https://img.shields.io/badge/docs-madq.github.io-8A2BE2)](https://madq.github.io/Reqq/)
+[![License: MIT](https://img.shields.io/github/license/MadQ/Reqq)](LICENSE)
+
 *Pronounced "reck", rhymes with "check".*
 
 Reqq is an interpreted, embeddable .NET scripting language inspired by Rexx and ARexx:
