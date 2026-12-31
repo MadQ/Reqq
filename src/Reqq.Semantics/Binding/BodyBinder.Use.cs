@@ -293,11 +293,19 @@ sealed partial class BodyBinder
 			return;
 		}
 
-		// With dots for a nested type, as the script writes it, where .NET has a '+'. The last argument is for an editor's fix: a 'use' doesn't help where there is nothing to grant.
-		Report(DiagnosticCode.TypeNotGranted, at, (lacking.IsConstructedGenericType ? lacking.GetGenericTypeDefinition() : lacking).FullName?.Replace('+', '.') ?? name ?? lacking.Name, needed is null ? "never" : null);
+		// With dots for a nested type, as the script writes it, where .NET has a '+'. The last argument is for an editor's fix: a 'use' doesn't help where there is nothing to grant,
+		// and is a guess where the script's name fits several types.
+		Report(DiagnosticCode.TypeNotGranted, at, (lacking.IsConstructedGenericType ? lacking.GetGenericTypeDefinition() : lacking).FullName?.Replace('+', '.') ?? name ?? lacking.Name, needed is null ? "never" : IsOneOfSeveral(needed) ? "several" : null);
 		if (needed is not null)
 			program.NeedGrant(needed, at.Span.Start);
 
+		// Written without its namespace: 'Timer', or 'Timer.Nested'.
+		bool IsOneOfSeveral(Type type)
+		{
+			while (type.DeclaringType is { } outer)
+				type = outer;
+			return Text(at).Split('.', ' ', '(')[0] == type.Name.Split('`')[0] && LoadableTypes.HasNamesake(type);
+		}
 		// A grant of a type would bring the types nested in it.
 		bool Requested(Type type)
 		{

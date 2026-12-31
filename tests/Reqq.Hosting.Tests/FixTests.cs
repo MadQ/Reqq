@@ -157,7 +157,8 @@ public class FixTests
 	}
 
 	/// <summary>
-	/// A type the host denied stays closed whatever the script asks for, so there is no fix, while the type beside it has one. And while a library of the script's is missing, a name that .NET has too
+	/// A type the host denied stays closed whatever the script asks for, so there is no fix, while the type beside it has one. Nor is there one for a name that several
+	/// of .NET's types have, as it would be a guess. And while a library of the script's is missing, a name that .NET has too
 	/// may be the library's: <c>Timer</c> is one in <c>Acme.Widgets</c>, and a <c>use</c> of .NET's would be a guess.
 	/// </summary>
 	[Test]
@@ -167,6 +168,12 @@ public class FixTests
 		engine.Deny(typeof(File));
 		var problems = engine.Check("say File.Exists(\"x\")\nsay Path.PathSeparator", grantUses: true).Diagnostics;
 		await Assert.That(problems.Select(p => $"{p.Id} {string.Join(", ", p.Fixes.Select(f => f.Title))}")).IsEquivalentTo(["RQ0133 ", "RQ0133 Add 'use System.IO.Path' at the top"]);
+
+		// Two of .NET's namespaces have a 'Timer', and the message names one of them. With its namespace it is that one.
+		await Assert.That(CheckGranted("say Timer(null)").Single().Fixes).IsEmpty();
+		await Assert.That(CheckGranted("t as Timer? = null\nsay t is null").First().Fixes).IsEmpty();
+		await Assert.That(CheckGranted("x = List of Timer()\nsay x.Count").First().Fixes).IsEmpty();
+		await Assert.That(CheckGranted("say System.Timers.Timer()").Single().Fixes.Single().Title).IsEqualTo("Add 'use System.Timers.Timer' at the top");
 
 		var lacking = CheckGranted("requires library \"no.such.dll\"\nsay Timer(null)");
 		await Assert.That(lacking.Select(p => $"{p.Id} {p.Fixes.Count}")).IsEquivalentTo(["RQ0054 0", "RQ0133 0"]);

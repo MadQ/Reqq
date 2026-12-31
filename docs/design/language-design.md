@@ -3014,7 +3014,7 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 			- *All of a kind in the file at once* is a second choice, when there are several, as after a word of the language was renamed.
 			- *A line at the top* is a `use` (RQ0133, RQ0225), or the `requires package` for a type of a package that another one needs (RQ0226), with its `use`. It goes below the last of its kind, else above
 				the first clause. A comment that starts the file stays first, and one right above the first clause stays with that. While a package or a library of the script's is missing, no `use` of .NET's
-				own types is offered: the name may be the package's.
+				own types is offered: the name may be the package's. Nor for a name that several of .NET's types have, such as `Timer`.
 			- *A warning is turned off for its place only,* by a `#warn off` on the line above and a `#warn on` on the line below. `#warn` can't be everywhere, so the text with both is parsed
 				first, and they go around the smallest piece of the script that can have them.
 		- *The extension runs `reqq` from the `PATH`,* or from the setting `reqq.path`, and only in a folder the user trusts: a folder's own settings

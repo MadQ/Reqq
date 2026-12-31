@@ -69,6 +69,12 @@ static class LoadableTypes
 		TypeScope.FindNotGranted(name, arity) ?? FindByName(arity == 0 ? name : $"{name}`{arity}").FirstOrDefault();
 
 	/// <summary>
+	/// Whether .NET has another public type of the name of <paramref name="type"/>, in another namespace: <c>System.Timers.Timer</c> beside <c>System.Threading.Timer</c>. <see cref="FindNotGranted"/>
+	/// gives one of them, which is enough for a message, but not to change a script by.
+	/// </summary>
+	public static bool HasNamesake(Type type) =>
+		Array.Exists(index.Value.Types.GetValueOrDefault(type.Name) ?? [], t => IsSystem(t.Namespace) && t.Namespace != type.Namespace);
+	/// <summary>
 	/// The names, as a script writes them, of the public types in namespace <paramref name="ns"/>, and of the namespaces right
 	/// below it, in the assemblies the process was started with. Nothing is loaded.
 	/// </summary>
