@@ -53,6 +53,55 @@ public class ServerTests
 		}
 	}
 	/// <summary>
+	/// The fixes of the problems in the asked range come as quick fixes, each with the edit that the editor makes itself, places from 0, and the problem it is for. The request comes right after a
+	/// change, before the server checked that by itself: it must be about the new text, which has the second mistake. Away from a problem there are none, nor for an editor that
+	/// asks for another kind, as VS Code does when it saves. What only hides a warning is never the preferred one, which an editor may do without a menu.
+	/// </summary>
+	[Test]
+	public async Task Fixes_come_as_quick_fixes()
+	{
+		using var editor = new Editor();
+		editor.Open(Untitled, "x = 1");
+		editor.Published();
+		// Both in one write, so that the check can't come first.
+		editor.Change(Untitled, "n as int = '5'\nif n == 5 then say n");
+		var fixes = Ask(0, 12, []);
+		await Assert.That(fixes.Select(f => $"{f!["title"]} {f["kind"]} {f["isPreferred"]}")).IsEquivalentTo(["Leave the quotes out: 5 quickfix true", "Turn RQ0230 off here, with '#warn off' quickfix "]);
+		await Assert.That((string)fixes[0]!["diagnostics"]![0]!["code"]!).IsEqualTo("RQ0230");
+		await Assert.That(fixes[0]!["edit"]!["changes"]![Untitled]!.ToJsonString()).IsEqualTo("""[{"range":{"start":{"line":0,"character":11},"end":{"line":0,"character":14}},"newText":"5"}]""");
+
+		await Assert.That(Ask(1, 6, ["quickfix"]).Select(f => (string)f!["title"]!)).IsEquivalentTo(["Change '==' to '='"]);
+		await Assert.That(Ask(1, 18, [])).IsEmpty();
+		await Assert.That(Ask(1, 6, ["source.organizeImports"])).IsEmpty();
+
+		JsonArray Ask(int line, int character, string[] only)
+		{
+			var context = new JsonObject { ["diagnostics"] = new JsonArray() };
+			if (only.Length > 0)
+				context["only"] = new JsonArray([.. only.Select(kind => JsonValue.Create(kind))]);
+			editor.Send(new JsonObject
+			{
+				["jsonrpc"] = "2.0",
+				["id"] = "fixes",
+				["method"] = "textDocument/codeAction",
+				["params"] = new JsonObject
+				{
+					["textDocument"] = new JsonObject { ["uri"] = Untitled },
+					["range"] = new JsonObject { ["start"] = Place(), ["end"] = Place() },
+					["context"] = context,
+				},
+			}.ToJsonString());
+			// The check's diagnostics may come before the answer.
+			var message = editor.Read()!;
+			while (message["id"] is null)
+				message = editor.Read()!;
+			return message["result"]!.AsArray();
+
+			JsonObject Place() => new() { ["line"] = line, ["character"] = character };
+		}
+	}
+
+	/// <summary>
 	/// Columns count UTF-16 characters, as the protocol does, not the UTF-8 bytes the compiler counts: the pirate flag is
 	/// four UTF-16 characters and more bytes, so the name after it shows a mix-up. The second line shows that lines are from 0.
 	/// </summary>
@@ -309,6 +358,54 @@ public class ServerTests
 		await Assert.That((string?)item["insertText"]).IsEqualTo(inserted);
 		await Assert.That((int?)item["insertTextFormat"]).IsEqualTo(format);
 		await Assert.That(item["commitCharacters"]?.AsArray().Count).IsEqualTo(inserted is null ? null : 0);
+	}
+
+	/// <summary>
+	/// What the extension for Visual Studio asks for with <c>callCaret</c>. That editor doesn't announce snippets, and puts their marks into the text: the extension
+	/// looks for <c>$0</c> itself, so it has to be sent there. A blank picks a member, and <c>(</c> anything that can be called, as in C# there.
+	/// </summary>
+	/// <remarks>
+	/// The last two rows, and the procedure's, are why the blank does so only after a dot: <c>tot</c> may be the start of a new variable's name, which <c>total</c> must not replace,
+	/// and a keyword that brings its blank would have two. <c>null</c> is for no list of characters at all.
+	/// </remarks>
+	[Test]
+	[Arguments("say int.TryPa|", "TryParse", "TryParse($0)", " (")]
+	[Arguments("say \"a\".ToUpperI|", "ToUpperInvariant", "ToUpperInvariant()", " (")]
+	[Arguments("greet \"you\"\nprocedure greet(name as string)\n\tsay name\nend\nx = gre|", "greet", "greet($0)", "(")]
+	[Arguments("say \"a\".Len|", "Length", null, " ")]
+	[Arguments("total = 1\ntot|", "total", null, null)]
+	[Arguments("sa|", "say", "say ", "")]
+	public async Task Visual_Studio_picks_a_member_by_a_blank(string text, string word, string? inserted, string? picks)
+	{
+		using var editor = new Editor(initialize: false);
+		editor.Request("initialize", new() { ["initializationOptions"] = new JsonObject { ["callCaret"] = "true" } });
+		var caret = text.IndexOf('|');
+		editor.Open(Untitled, text.Remove(caret, 1));
+		editor.Published();
+
+		var line = text.Count(c => c == '\n');
+		var item = editor.Request("textDocument/completion", At(Untitled, line, caret - (text.LastIndexOf('\n') + 1)))["result"]!.AsArray().Single(item => (string)item!["label"]! == word)!;
+		await Assert.That((string?)item["insertText"]).IsEqualTo(inserted);
+		await Assert.That(item["commitCharacters"] is JsonArray characters ? string.Concat(characters.Select(c => (string)c!)) : null).IsEqualTo(picks);
+	}
+
+	/// <summary>
+	/// Visual Studio asks for completions when a character is deleted, too, and says so (<c>_vs_invokeKind</c> 2): Backspace in an empty line listed everything there is.
+	/// </summary>
+	/// <remarks>1 is a typed character and 0 is Ctrl+Space, at the same place, which both must get the list.</remarks>
+	[Test]
+	[Arguments(0, true)]
+	[Arguments(1, true)]
+	[Arguments(2, false)]
+	public async Task A_deleted_character_opens_no_menu(int kind, bool listed)
+	{
+		using var editor = new Editor();
+		editor.Open(Untitled, "total = 1\n");
+		editor.Published();
+
+		var asked = At(Untitled, 1, 0);
+		asked["context"] = new JsonObject { ["triggerKind"] = 1, ["_vs_invokeKind"] = kind };
+		await Assert.That(editor.Request("textDocument/completion", asked)["result"] is JsonArray).IsEqualTo(listed);
 	}
 	/// <summary>
 	/// A hover comes in the format the editor names first of those it takes, as the protocol has it. One that names plain text would show the marks of

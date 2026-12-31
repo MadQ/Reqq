@@ -58,6 +58,39 @@ public sealed class PackageTests : IDisposable
 		await Assert.That(asked.Distinct()).IsEquivalentTo(["a.reqq Acme.Widgets@1.2.0"]);
 	}
 
+	/// <summary>
+	/// The error at a package that is not fetched has a quick fix, which is the extensions' own command <i>Fetch Packages</i>. An editor without that command is offered nothing. Visual Studio Code
+	/// runs the command itself, and must not hear of it from the server as well, as a second command of the name is an error there. Visual Studio sends every command to the server, which then tells the
+	/// extension with a message.
+	/// </summary>
+	/// <param name="option">What the extension says of itself: <c>command</c> is Visual Studio Code's, <c>message</c> Visual Studio's, and the empty one stands for another editor.</param>
+	[Test]
+	[Arguments("command")]
+	[Arguments("message")]
+	[Arguments("")]
+	public async Task Packages_can_be_fetched_from_the_error(string option)
+	{
+		using var editor = new Editor(initialize: false, packages: new(Kept, (_, _) => null));
+		var capabilities = editor.Request("initialize", new() { ["capabilities"] = new JsonObject(), ["initializationOptions"] = new JsonObject { ["fetchPackages"] = option } })["result"]!["capabilities"]!;
+		await Assert.That(capabilities["executeCommandProvider"]?.ToJsonString()).IsEqualTo(option == "message" ? """{"commands":["reqq.fetchPackages"]}""" : null);
+		editor.Open(Uri, Text);
+		editor.Published();
+
+		var everywhere = new JsonObject { ["start"] = new JsonObject { ["line"] = 0, ["character"] = 0 }, ["end"] = new JsonObject { ["line"] = 0, ["character"] = 30 } };
+		var fixes = editor.Request("textDocument/codeAction", new() { ["textDocument"] = new JsonObject { ["uri"] = Uri }, ["range"] = everywhere, ["context"] = new JsonObject { ["diagnostics"] = new JsonArray() } })["result"]!.AsArray();
+		await Assert.That(fixes.Select(f => $"{f!["title"]}: {f["command"]?["command"]} {f["edit"]}")).IsEquivalentTo(option == "" ? [] : new[] { "Fetch the script's packages: reqq.fetchPackages " });
+
+		editor.Send(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 7, ["method"] = "workspace/executeCommand", ["params"] = new JsonObject { ["command"] = "reqq.fetchPackages" } }.ToJsonString());
+		var answer = editor.Read()!;
+		if (option == "message")
+		{
+			await Assert.That((string?)answer["method"]).IsEqualTo("reqq/fetchPackages");
+			answer = editor.Read()!;
+		}
+
+		await Assert.That((int)answer["id"]!).IsEqualTo(7);
+		await Assert.That(answer["error"] is null).IsEqualTo(option == "message");
+	}
 	/// <summary>Nothing of a package runs, as of a library: what is loaded has no code, so not even the traps that .NET itself would set off.</summary>
 	/// <remarks>The traps are explained at <see cref="LibraryTests.Nothing_of_a_library_runs"/>. The assembly is read from this process: the server's is the one that was loaded from no file.</remarks>
 	[Test]

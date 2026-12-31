@@ -647,9 +647,8 @@ The price is a whole debugger to write and keep: stepping, the calls that led th
 
 ## 25. A light bulb at an error, that fixes it
 
-**Status:** raw (2026-12-26), from the plan for [packages in editors](packages.md#in-editors).
-
-The language server has no quick fixes. These could be the first ones:
+**Status:** adopted and built (2026-12-30), from the plan for [packages in editors](packages.md#in-editors): the three below, the fixes that change the text at the mistake, and turning a
+warning off ([language design §13](language-design.md#13-repl)). Set aside: guessing which name a misspelled one was meant to be.
 
 - **fetch the package** that an RQ0057 is about;
 - **add the `use`** that an RQ0225 asks for;
@@ -800,3 +799,27 @@ One the user can customize. Best would be if it stayed at the bottom, but how do
 - **A dim line above each prompt** needs none of that. It scrolls away with the entry, and so says later in which folder each one ran. The better start.
 - **Customized how?** By a procedure that gives the text, rather than by a format language of its own. There is no file yet that the REPL runs at its start, to define it in.
 - **The folder changes with `#cd`** (built 2026-12-29), which says the new one, as no prompt does. A `!cd` changes only its own shell's.
+
+
+## 31. Code and VS need REPLs too.
+
+**Status:** promising (2026-12-30).
+
+The REPL is there, in `reqq`. What an editor adds is the way from the script to it.
+
+- **Visual Studio Code: `reqq` in its terminal.** The extension opens a script there already, so a command *Reqq: Open REPL* is little work, and it has the colors, the completion and Tab as they
+	are. To be tried: whether PrettyPrompt draws well in that terminal, and which keys the editor keeps for itself, Ctrl+Space being one to look at.
+- **The useful part is *Run Selection in REPL*:** the lines that are marked, or the clause at the caret, go to the open REPL, as Python's and PowerShell's extensions do. Text sent to a terminal arrives as
+	typed keys, so closing brackets, completion and Enter in the middle of a block would all act on it. Sent as a paste it is one entry, if PrettyPrompt takes a bracketed paste: to be tried first, as everything hangs on it.
+- **Visual Studio: a tool window like *C# Interactive*, but better** (the owner's wish, 2026-12-30), built on Visual Studio's own editor.
+	- *That window is a component of its own,* [Interactive Window](https://github.com/dotnet/interactive-window) (MIT), which Visual Studio brings along. It has the prompt, the history, the read-only output and the input of a
+		running entry, all in a real editor. A language gives it an `IInteractiveEvaluator`: is this text complete, run it, stop it, start anew.
+	- *What the component leaves to be done:* it colors nothing in the output but errors, and keeps the history in memory only. It can show any WPF element among the output, so a table or a picture is possible.
+	- *The session runs in a `reqq` of its own,* which the window talks to. An endless loop or a crash is then never Visual Studio's, and *Reset* is a new process. It takes a mode of `reqq` that is to be made: a `ReqqSession` over
+		standard input and output, with completion, call help, colors and fixes, which that class has.
+	- *To be tried first:* completion and call help of ours in the window's editor. The language server's client may well not work there, as the text is no file, and the server doesn't know the session's variables anyway.
+	- *Rejected:* a console window, as *Run Script* has. It would be the REPL of the terminal, only further from the script.
+- **Which folder, and which grants?** The script's folder, so that its `requires` work. The grants are the REPL's own, asked for there: a script that may read files gives a selection of it no such right.
+- **A notebook** is another thing, with cells and kept output, and an idea of its own.
+
+**First step, if it goes ahead:** the trial of the window in Visual Studio; in Visual Studio Code *Open REPL*, and the trial of the paste.

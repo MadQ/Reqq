@@ -111,6 +111,7 @@ Non-goals: running existing Rexx programs unchanged; ANSI Rexx conformance.
 	comments and flags the next token. *Decided 2026-12-20:* both spellings stay, as Reqq has both
 	`//` and `--` comments, and a doc comment holds **Markdown**, not C#'s XML: it reads well in
 	the source (words over symbols), as Reqq's own documentation does. Nothing reads them yet.
+	*Decided 2026-12-30, not built:* the text up to the first blank line or list is the summary, and a list item that starts with an argument's name and a colon, `- name: the text`, describes that argument.
 - Consequence: `--` is never an operator, so a double negation needs a blank: `- -x`.
 
 ### Clauses and lines
@@ -2980,6 +2981,11 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 			- *Not in the lines of a block lambda* that is an argument: the help would stay open over all of them.
 			- *Not for* a cast, a `dynamic` value's method, or .NET's own documentation, as in a hover. *Not yet* for an index: most take one argument that is
 				plain from the value, and a `[` starts a list too.
+		- *Documentation,* agreed 2026-12-30, to be built after 0.3.0 is out: the summary below the signature in completion and in a hover, and in the help with a call the text of the argument too.
+			- *From three places:* a procedure's doc comments ([§3](#3-lexical-structure)), a module's included; the XML file beside a library or in a package; and for .NET the XML files of the SDK's
+				reference packs. Those are 32 MB, so `reqq` doesn't bring them: without an SDK there is no text.
+			- *Looked up for the item that is marked,* not for the whole list. In a trial, finding one member in all 116 of .NET's files took 21 ms as bytes, and reading them all as XML 556 ms.
+			- *In two slices:* the hosting API and the editors, then the REPL. There the first sentence shows beside the list as soon as an item is marked, and no more, as the box covers the user's lines.
 		- *Find references and rename,* agreed 2026-12-28, in three slices, all built the same day: references in a script and its modules, rename there,
 			and the other scripts of the open folder.
 			- *What a script declares:* variables, constants, parameters, procedures and labels. Not .NET's names, nor those a host exposes.
@@ -3006,6 +3012,17 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 			- *The changes are the answer,* never written to a file: the editor makes them, and can undo them. A refusal is an error to the editor, which shows it.
 				Visual Studio doesn't (tried 2026-12-28), so there the extension shows the reason in the status bar
 				([Visual Studio](visual-studio.md)).
+		- *Quick fixes,* agreed and built 2026-12-30: the ones that change the text at the mistake, those that add a line at the top, turning a warning off, and fetching packages
+			([packages](packages.md#in-editors)).
+			- *Only what is certain.* A fix may not guess: `ToUpper` gets its `()` only if it can be called with nothing, and `x = null` becomes `x is null` only where `x` can be null.
+				*Set aside:* the name a misspelled one was meant to be.
+			- *The engine makes them* (`ScriptDiagnostic.Fixes`), so any host has them, and only when they are asked for. They are changes for the editor to make, as a rename's are.
+			- *All of a kind in the file at once* is a second choice, when there are several, as after a word of the language was renamed.
+			- *A line at the top* is a `use` (RQ0133, RQ0225), or the `requires package` for a type of a package that another one needs (RQ0226), with its `use`. It goes below the last of its kind, else above
+				the first clause. A comment that starts the file stays first, and one right above the first clause stays with that. While a package or a library of the script's is missing, no `use` of .NET's
+				own types is offered: the name may be the package's. Nor for a name that several of .NET's types have, such as `Timer`.
+			- *A warning is turned off for its place only,* by a `#warn off` on the line above and a `#warn on` on the line below. `#warn` can't be everywhere, so the text with both is parsed
+				first, and they go around the smallest piece of the script that can have them.
 		- *The extension runs `reqq` from the `PATH`,* or from the setting `reqq.path`, and only in a folder the user trusts: a folder's own settings
 			could name any program. Without `reqq` the grammar's colors stay.
 	- *Not from `reqq --register`,* until the extension has proved itself.
@@ -3052,11 +3069,18 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 	- *A call brings its brackets, since 2026-12-28:* `int.TryPa`, Tab gives `int.TryParse(|)`, with the caret between them, and `xs.ToArr` gives `xs.ToArray()|`, as
 		there is nothing to pass. Not where they are there already, after `call`, before an `of`, or for a method that needs one (`OfType`). Nor where the place takes a function,
 		`words.Select(int.Parse)`: the binder says so, when every overload that fits takes a delegate there. `ScriptCompletion.TextAt` gives any host the text and the caret.
-		An editor gets a snippet, as nothing else in the protocol can place the caret; one without snippets gets the name alone.
+		An editor gets a snippet, as nothing else in the protocol can place the caret; one without snippets gets the name alone. Visual Studio has none, and its extension places the caret itself.
 	- *The REPL closes brackets and quotes, since 2026-12-28,* as the editors do: `(` gives `(|)`, a typed `)` or `"` goes over the one that is there, and Backspace in an
 		empty pair takes both. Nothing is remembered: what is a pair is read from the text, so an entry from the history works too, and a `)` that would leave another bracket
 		open is put in. Typing both gives what it always did. Enter runs an entry whose closing bracket is still to the right of the caret, and adds a line inside `[|]` or a block.
 		In the REPL a typed `(` picks the marked method or procedure; an editor would put a second bracket in.
+	- *Tab goes on in a call, since 2026-12-30,* while its help is open: to the end of the string or the argument, then past the comma or the closing bracket. Blanks were what it gave before, in the string
+		too, and nobody wants those there. It still completes part of a word first, and still indents at the start of a line. With the help closed by Esc it indents.
+	- *Tab on the empty prompt puts the last entry right, since 2026-12-30,* with the fixes the editors have (`ScriptDiagnostic.Fixes`), and a line under the error says which. Tab again brings the next one.
+		- *Only for an entry that did not run.* One with a warning has run, and would run twice.
+		- *A type that is not granted needs `#allow`,* as a `use` is no grant in a session. Tab brings that line, and the entry again once it is granted. The user still says yes, with Enter.
+			Not for a library or a package, whose code can do anything: its `#allow` is typed.
+		- *Nothing runs by itself,* and nothing is added to the history but what the user ran.
 	- *`{` brings the `$`, since 2026-12-28:* typed in a string that is still empty, `"|"` becomes `$"{|}"`, in the REPL and in the editors (`textDocument/onTypeFormatting`).
 		With anything in the string already it is text, which can have a brace of its own, and a `$` would break that.
 	- *An unfinished entry is closed before it is bound:* its open brackets and blocks would take in the session's procedures, which are bound below it, and hide them.
@@ -3978,3 +4002,6 @@ Open questions elsewhere:
 - 2026-12-29: §3: the directive `#warn off RQ0205` turns a warning off, and `on` turns it on again, from its line on. New diagnostics RQ0060 and RQ0061.
 	`#dijkstra on` is short for `#warn on RQ0666`, so in the REPL it now holds for the entries after it too.
 - 2026-12-29: §3, a fix: a `//` comment may follow a directive, as `--` and `/*` could.
+- 2026-12-30: §13: quick fixes in the editors, for what can be put right without a guess, to add a missing `use` or `requires package`, and to turn a warning off (`ScriptDiagnostic.Fixes`).
+- 2026-12-30: §13, *REPL*: Tab on the empty prompt brings the last entry back put right, or the `#allow` it needs; in a call whose help is open Tab goes on to the next place.
+- 2026-12-30: §3 and §13, *Editors*: documentation in completion, hover and the help with a call is agreed, and how a doc comment describes an argument. Not built yet.

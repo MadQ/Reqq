@@ -666,12 +666,12 @@ sealed partial class BodyBinder
 
 		var members = FindMembers(type.ClrType, name);
 		var instance = OfStaticness(members, isStatic: false);
-		if (members.Count == 0 && !type.IsNullableValue && Receiving(program.Types.FindExtensions(name), type.ClrType).Length > 0)
+		if (members.Count == 0 && !type.IsNullableValue && Receiving(program.Types.FindExtensions(name), type.ClrType) is { Length: > 0 } extensions)
 		{
 			// An extension method named without parentheses: a method group of its own, which is not done yet.
 			if (IsGroupSite(node))
 				return Unsupported(node, "an extension method as a delegate");
-			ReportNotCalled(node, name);
+			ReportNotCalled(node, name, extensions, areExtensions: true);
 			return new BoundError(node);
 		}
 
@@ -707,7 +707,7 @@ sealed partial class BodyBinder
 				MeanMethods(node, [.. members.OfType<MethodInfo>()], []);
 			if (IsGroupSite(node))
 				return new BoundMethodGroup(node, this, receiver is { Type: var t } && t == TypeSymbol.String ? ReadAsText(receiver) : receiver, name, [.. members.OfType<MethodInfo>()]);
-			ReportNotCalled(node, name);
+			ReportNotCalled(node, name, members.OfType<MethodInfo>());
 			return new BoundError(node);
 		}
 

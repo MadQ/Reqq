@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-29 18:33 EST (Eastern Standard Time)**
+**2026-12-30 20:55 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `6ec2d9b`, a package the Visual Studio extension is built with. All 4,131 tests passed on Linux, macOS and Windows with `749d6d3`, the merge before it. No branch waits.
+merged into `dev` and pushed. The last merge is `4806a18`, a longer time limit in one test. The version is 0.3.0, not published yet. All 4,226 tests passed on Windows with `01cd3f9`, the merge before it. No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.2.0, made from `2f9b53ad`, tag `v0.2.0`.
 
@@ -132,7 +132,15 @@ merged into `dev` and pushed. The last merge is `6ec2d9b`, a package the Visual 
 | `1022935` | **Breaking:** `int("42")` reads a number from text, as a typed `parse` target does, and so does a cast to any type one takes ([why](../design/numeric-model.md#cast-syntax-the-functional-cast)). A guiding principle more: stay close to Rexx and ARexx, within reason. Not in a published version yet |
 | `b7ded4a` | `#warn off RQ0205` turns a warning or hint off from its line on, and `#warn on` turns it on again, in a script, a module, the REPL's session and the editors ([why](../design/language-design.md#directives)); RQ0060 and RQ0061. `#dijkstra on` is short for `#warn on RQ0666`. A `//` comment may follow a directive. Not in a published version yet |
 | `749d6d3` | A digit in single quotes that becomes a number, `n as int = '5'`, `int('5')` or `'5' * 2`, is the warning RQ0230 ([why](../design/numeric-model.md#cast-syntax-the-functional-cast)). Not in a published version yet |
-| `6ec2d9b` | Microsoft.Build.Tasks.Core, which only building the Visual Studio extension uses, is raised to 17.8.43 for two known vulnerabilities. Its code compiles; **the `.vsix` still has to be built and tried on Windows**. Not in a published version yet |
+| `6ec2d9b` | Microsoft.Build.Tasks.Core, which only building the Visual Studio extension uses, is raised to 17.8.43 for two known vulnerabilities. The `.vsix` was built with it and tried on Windows on 2026-12-30. Not in a published version yet |
+| `375a34f` | Visual Studio: Tab, Enter and `(` put in a call with its brackets, a blank picks a member after a dot, the menu stays closed in an empty line, pairs close inside other pairs, and Reqq has a page under *Languages* in the options ([why](../design/visual-studio.md)). Tried by the owner. Not in a published version yet |
+| `322b35b` | Visual Studio 2026: the path of `reqq` is under *Languages > Reqq > Program* in the options, with a line that says which `reqq` is in use; with none set, the box shows the one on the `PATH` ([why](../design/visual-studio.md)). 2022 keeps the old page, not tried there. The page was tried by the owner, the box showing the `PATH`'s one only by the agent. Not in a published version yet |
+| `b5c55d4` | The Visual Studio Code extension takes `minimatch` 11.0.25 (GHSA-p9q2-3w37-w9wr; its patterns come from `reqq` itself, so nobody else could use it). The packaged extension was run in a profile of its own. Not in a published version yet |
+| `baaf906` | The version is 0.3.0 everywhere it is named. The trial run of the workflow *Release* passed, and what it made was used: the command on Windows and Linux x64, the hosting package, a `.rqproj` project. Not published yet |
+| `e1757d5` | Quick fixes (idea 25, first part): `ScriptDiagnostic.Fixes`, a light bulb in Visual Studio Code and Visual Studio. The changes of the text, all of a kind in a file, and `#warn off` around a place. Tried in both editors |
+| `550ecbb` | Quick fixes, second part: a missing `use` or `requires package` is added at the top, and *Fetch Packages* at RQ0057. Both extensions changed. Tried in both editors |
+| `01cd3f9` | REPL: Tab on the empty prompt brings the last entry put right, or its `#allow` and then the entry again; Tab in a call whose help is open goes on to the next place |
+| `4806a18` | A tiering test gives the background compile a minute, not 10 seconds (#46): on a busy processor the wait was measured at 16 s, with every compile successful. The trial run of *Release* passed again for `2bcc164`, so without `01cd3f9` |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -307,9 +315,10 @@ real terminal.
 
 Candidates, none started and in no order:
 
-- **A light bulb for *Fetch Packages*** at the error (idea 25 in `dumb-ideas.md`), left out of slice 3 on purpose.
+- **Documentation in completion, hover and call help:** plan approved 2026-12-30, to be built after 0.3.0 is released. In two slices, the editors and then the REPL ([language design §13](../design/language-design.md#13-repl)).
+- **Quick fixes,** left for later: guesses at typos. For a type name that two of a script's libraries have, the fix takes the first, as the message does.
 - **Going public is done** (2026-12-27): repository, site and packages. All four were installed from nuget.org and used on Windows, the command and the SDK on Linux too. Left of it: the prefix `Reqq.`, which the owner wants reserved (a mail to account@nuget.org).
-- **The next release:** not before about 2027-01-04: until 1.0.0 one a week at the most (AGENTS.md, *Git Rules*). Raise the version first, in `Directory.Build.props`; the test `Every_place_names_the_same_version` then says where else. A published one (0.1.0, 0.1.1, 0.2.0) can't be replaced. Every published version gets a tag, `vX.Y.Z`, on the commit it was made from, and a GitHub release (decided 2026-12-27); the workflow makes both, since 0.1.1. `reqq` from its files was started on Windows and Linux x64, not on macOS or Arm.
+- **The next release is 0.3.0, and ready:** not before about 2027-01-04, and the owner starts it (Actions, *Release*, only the first box). When more is merged before, repeat the trial run. The draft of its notes is on the owner's Windows machine only, `artifacts/tmp/notes-0.3.0.md`: after the run, `gh release edit v0.3.0 --notes-file`, then the site. Until 1.0.0 one a week at the most (AGENTS.md, *Git Rules*). For the one after it: raise the version first, in `Directory.Build.props`; the test `Every_place_names_the_same_version` then says where else. A published one (0.1.0, 0.1.1, 0.2.0) can't be replaced. Every published version gets a tag, `vX.Y.Z`, on the commit it was made from, and a GitHub release (decided 2026-12-27); the workflow makes both, since 0.1.1. `reqq` from its files was started on Windows and Linux x64, not on macOS or Arm.
 - **Arm:** the owner runs the REPL on a Raspberry Pi 5, and it works well (2026-12-27). The workflow *Tests* runs on Linux and Windows on Arm since 2026-12-28, and on macOS on Arm all along; all 3,697 pass. On the Pi itself all tests passed too, in 6 minutes (the owner, 2026-12-28).
 - **The site is published by hand, right after a release and only then:** the workflow Site with its box ticked. It shows 0.2.0 now, and `docs/` is ahead of it.
 - **No pull requests for now,** decided 2026-12-27: the owner's sessions go on merging into `dev` themselves, until someone else shows an interest (AGENTS.md, *Git Rules*).

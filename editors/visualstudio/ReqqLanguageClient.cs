@@ -44,17 +44,23 @@ sealed class ReqqLanguageClient(ErrorRows rows) : ILanguageClient, ILanguageClie
 	public event AsyncEventHandler<EventArgs>? StartAsync;
 	public event AsyncEventHandler<EventArgs>? StopAsync;
 
+	/// <summary>The program that runs as the server; null when none does.</summary>
+	public string? Running { get; private set; }
+
+	/// <summary>Raised when another program runs or would, or none. On any thread.</summary>
+	public event Action? ProgramChanged;
+
 	public string Name => "Reqq";
 	public IEnumerable<string>? ConfigurationSections => null;
 
 	/// <summary>
-	/// Asks the server to call the colors by Visual Studio's own names, and to send what the status bar should show. An older one doesn't know the questions:
-	/// most names then have the text's color, and nothing is sent.
+	/// Asks the server to call the colors by Visual Studio's own names, to send what the status bar should show, to mark where the caret goes in a call (<see cref="CompletionPick"/>), and to offer <i>Fetch Packages</i> as a quick fix
+	/// (<see cref="StatusMessages.FetchPackagesAsync"/>). An older one doesn't know the questions: most names then have the text's color, and nothing is sent, marked or offered.
 	/// </summary>
-	public object? InitializationOptions => new Dictionary<string, string> { ["colorNames"] = "visualStudio", ["statusBar"] = "true" };
+	public object? InitializationOptions => new Dictionary<string, string> { ["colorNames"] = "visualStudio", ["statusBar"] = "true", ["callCaret"] = "true", ["fetchPackages"] = "message" };
 
-	/// <summary>So that a build's errors aren't listed twice.</summary>
-	public object? MiddleLayer { get; } = new LiveErrors(rows);
+	/// <summary>So that a build's errors aren't listed twice, and no menu opens that the user turned off.</summary>
+	public object? MiddleLayer { get; } = new ServerMessages(rows);
 	public object? CustomMessageTarget { get; } = new StatusMessages();
 	public Task AttachForCustomMessageAsync(StreamJsonRpc.JsonRpc rpc) => Task.CompletedTask;
 
@@ -71,6 +77,7 @@ sealed class ReqqLanguageClient(ErrorRows rows) : ILanguageClient, ILanguageClie
 		try
 		{
 			loaded = true;
+			await ReqqPreferences.FollowAsync(CancellationToken.None);
 			await StartServerAsync();
 		}
 		finally
@@ -89,7 +96,11 @@ sealed class ReqqLanguageClient(ErrorRows rows) : ILanguageClient, ILanguageClie
 		try
 		{
 			if (!loaded)
+			{
+				ProgramChanged?.Invoke();
 				return;
+			}
+
 			if (started && StopAsync is { } stop)
 				await stop.InvokeAsync(this, EventArgs.Empty);
 			rows.Errors.NothingLive();
@@ -120,6 +131,7 @@ sealed class ReqqLanguageClient(ErrorRows rows) : ILanguageClient, ILanguageClie
 		program = ReqqProgram.Find(options.Path, out var problem);
 		if (program is null)
 		{
+			ProgramChanged?.Invoke();
 			await MissingProgramBar.ShowAsync($"Reqq scripts are not checked: {problem}");
 			return;
 		}
@@ -147,7 +159,20 @@ sealed class ReqqLanguageClient(ErrorRows rows) : ILanguageClient, ILanguageClie
 			// Not the folder of the script, which it would keep from being deleted.
 			WorkingDirectory = System.IO.Path.GetDirectoryName(program),
 		});
-		return process is null ? null : new Connection(process.StandardOutput.BaseStream, process.StandardInput.BaseStream);
+		if (process is null)
+			return null;
+		Running = program;
+		process.Exited += (_, _) =>
+		{
+			// Not when the next one runs already.
+			if (server != process)
+				return;
+			Running = null;
+			ProgramChanged?.Invoke();
+		};
+		process.EnableRaisingEvents = true;
+		ProgramChanged?.Invoke();
+		return new Connection(process.StandardOutput.BaseStream, process.StandardInput.BaseStream);
 	}
 
 	public Task OnServerInitializedAsync() => Task.CompletedTask;

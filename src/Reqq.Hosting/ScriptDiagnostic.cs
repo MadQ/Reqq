@@ -1,6 +1,7 @@
 using Reqq.Runtime;
 using Reqq.Semantics.Binding;
 using Reqq.Syntax.Diagnostics;
+using Reqq.Syntax.Parsing;
 using Reqq.Syntax.Text;
 
 namespace Reqq.Hosting;
@@ -65,6 +66,16 @@ public sealed class ScriptDiagnostic
 	public int EndColumn { get; }
 
 	/// <summary>
+	/// The changes that would take it away, the one to pick first being first; none when only the writer knows what was meant. After the ones for its
+	/// text comes, for a warning, one that turns it off at its place with <c>#warn off</c>. They are looked for when asked for, and for nothing else.
+	/// </summary>
+	public IReadOnlyList<ScriptFix> Fixes => found ??= fixes?.Of(index) ?? [];
+
+	ScriptFixes? fixes;
+	int index;
+	IReadOnlyList<ScriptFix>? found;
+
+	/// <summary>
 	/// The form compilers use, which editors and build logs link to the place:
 	/// <c>hello.reqq(3,5): error RQ0101: …</c>.
 	/// </summary>
@@ -87,14 +98,15 @@ public sealed class ScriptDiagnostic
 	}
 
 	/// <summary>The diagnostics of <paramref name="program"/>, in source order, each placed in its source.</summary>
-	internal static IReadOnlyList<ScriptDiagnostic> From(BoundProgram program) => From(program.Diagnostics, program.Syntax.Source);
+	internal static IReadOnlyList<ScriptDiagnostic> From(BoundProgram program) => From(program.Diagnostics, program.Syntax.Source, program.Syntax);
 
-	/// <summary><paramref name="diagnostics"/>, each placed in <paramref name="source"/>.</summary>
-	internal static IReadOnlyList<ScriptDiagnostic> From(IReadOnlyList<Diagnostic> diagnostics, SourceText source)
+	/// <summary><paramref name="diagnostics"/>, each placed in <paramref name="source"/>, with the fixes there are when its <paramref name="tree"/> is given.</summary>
+	internal static IReadOnlyList<ScriptDiagnostic> From(IReadOnlyList<Diagnostic> diagnostics, SourceText source, ParseResult? tree = null)
 	{
 		if (diagnostics.Count == 0)
 			return [];
 
+		var fixes = tree is null ? null : new ScriptFixes(tree, diagnostics);
 		var placed = new ScriptDiagnostic[diagnostics.Count];
 		for (var i = 0; i < placed.Length; i++)
 		{
@@ -108,7 +120,7 @@ public sealed class ScriptDiagnostic
 				DiagnosticSeverity.Warning => ScriptSeverity.Warning,
 				_ => ScriptSeverity.Info,
 			};
-			placed[i] = new(d.Id, severity, d.Message, path, position.Line + 1, position.Character + 1, end.Line + 1, end.Character + 1);
+			placed[i] = new(d.Id, severity, d.Message, path, position.Line + 1, position.Character + 1, end.Line + 1, end.Character + 1) { fixes = fixes, index = i };
 		}
 
 		return placed;

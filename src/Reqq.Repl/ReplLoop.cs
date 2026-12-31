@@ -220,12 +220,14 @@ public sealed partial class ReplLoop
 	bool RunEntry(string text, out object? exitValue)
 	{
 		exitValue = null;
+		editor?.Suggestions.Clear();
 		if (MetaCommand(text) is { } meta)
 		{
 			RunMetaCommand(meta.Name, meta.Argument, text);
 			return false;
 		}
 
+		lacking = null;
 		FindFolder();
 		if (ShellCommand(text) is { } command)
 		{
@@ -233,12 +235,42 @@ public sealed partial class ReplLoop
 			return false;
 		}
 
-		if (Report(cancellationToken => session.Run(text, cancellationToken)) is not { } result || !session.Ended)
+		var result = Report(cancellationToken => session.Run(text, cancellationToken));
+		SuggestAfter(text, result);
+		if (result is null || !session.Ended)
 			return false;
 		exitValue = result.ExitValue;
 		return true;
 	}
 
+	/// <summary>The last entry when it did not run for want of an <c>#allow</c>, for the user to run once that is given; else null.</summary>
+	string? lacking;
+
+	/// <summary>
+	/// Lets Tab bring <paramref name="entry"/> back put right, and says so, when <paramref name="result"/> has errors that can be. Only for one that did not run: again, it would do again
+	/// what it did, so one with a warning gets none.
+	/// </summary>
+	void SuggestAfter(string entry, RunResult? result)
+	{
+		if (editor is null)
+			return;
+		if (result is null || result.Ran)
+		{
+			editor.Suggestions.Clear();
+			return;
+		}
+
+		if (result.MissingGrants.Count + result.MissingNamespaces.Count > 0 || result.Diagnostics.Any(d => d.Id is "RQ0055" or "RQ0058"))
+			lacking = entry;
+		editor.Suggestions.AddFixes(entry, result.Diagnostics);
+		SaySuggestion();
+	}
+
+	void SaySuggestion()
+	{
+		if (!editor!.Suggestions.IsEmpty)
+			errors.WriteLine(Links ? editor.Dim(editor.Suggestions.ToString()) : editor.Suggestions.ToString());
+	}
 	/// <summary>
 	/// Runs <paramref name="run"/> and reports its errors: its diagnostics, or the run-time error it
 	/// threw, each where it happened; null when it threw.
@@ -448,9 +480,18 @@ public sealed partial class ReplLoop
 			return;
 		}
 
+		var isRefused = false;
 		foreach (var typeName in names)
 			if (Allow(typeName) is { } refusal)
+			{
 				MetaError("RQ9002", refusal);
+				isRefused = true;
+			}
+
+		if (editor is null || lacking is null || isRefused)
+			return;
+		editor.Suggest(lacking);
+		SaySuggestion();
 	}
 
 	/// <summary>
@@ -556,6 +597,8 @@ public sealed partial class ReplLoop
 
 		// A script's exit ends the script, so the session goes on whatever it ran.
 		Report(cancellationToken => session.RunScript(text, path, cancellationToken));
+		// What a host suggested is for an entry.
+		editor?.Suggestions.Clear();
 	}
 
 	/// <summary>What <c>#help</c> says.</summary>
@@ -594,6 +637,8 @@ public sealed partial class ReplLoop
 		in your typing; '#complete off' lists it only after a dot, and on Ctrl+Space, or Tab after part
 		of a word; Enter then picks too. Both are remembered.
 		In the brackets of a call you see what it takes: Up and Down go to its other overloads, and
-		Esc closes the help.
+		Esc closes the help. Tab goes on to the end of the string or the argument you are in, then past it.
+		After an error that can be put right, Tab on the empty prompt brings the entry back so, to run
+		or to change.
 		""";
 }

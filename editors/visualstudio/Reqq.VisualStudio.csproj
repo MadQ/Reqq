@@ -35,6 +35,7 @@
 	<!-- The grammar and the configuration are Visual Studio Code's own files, not copies. -->
 	<ItemGroup>
 		<Content Include="reqq.pkgdef" IncludeInVSIX="true" />
+		<Content Include="registration.json" IncludeInVSIX="true" />
 		<Content Include="../vscode/syntaxes/reqq.tmLanguage.json" Link="Grammars/reqq.tmLanguage.json" IncludeInVSIX="true" VSIXSubPath="Grammars" />
 		<Content Include="../vscode/language-configuration.json" Link="language-configuration.json" IncludeInVSIX="true" />
 		<Content Include="../../resources/icons/reqq-128.png" Link="reqq-128.png" IncludeInVSIX="true" />

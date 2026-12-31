@@ -126,7 +126,7 @@ say xs[1]
 - Hints, whose severity is info, are turned off in the same way. An error is not, and its ID is [RQ0061](../diagnostics/RQ0061.md), as is one that does not exist.
 - It can't be between a `then` or an `else` and its clause, nor between that clause and the `else`, nor between the `when`s of a `select`. Put it before the
 	whole instruction, or inside a `do`.
-- An editor shows no more of a warning that is off than the `reqq` command does.
+- An editor shows no more of a warning that is off than the `reqq` command does. The light bulb at a warning puts the two lines around it.
 - `#dijkstra on` is short for `#warn on RQ0666`, the one warning that is off by default, but goes at the top of the file.
 - The warnings of the REPL's own, `RQ9004`, can't be turned off.
 

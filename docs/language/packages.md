@@ -117,7 +117,9 @@ another version of a loaded one is [RQ0057](../diagnostics/RQ0057.md). Start `re
 ## In an editor
 
 An [editor](https://github.com/MadQ/Reqq/blob/dev/editors/README.md) knows the types of a package that was fetched before, and runs none of its code. It fetches nothing by itself: until then the clause is
-[RQ0057](../diagnostics/RQ0057.md). Run the script, or choose *Fetch Packages* from the menu of the right mouse button, which runs `reqq --fetch` in a terminal. The error goes away a few seconds later.
+[RQ0057](../diagnostics/RQ0057.md). Run the script, or choose *Fetch Packages* from the menu of the right mouse button, which runs `reqq --fetch` in a terminal. The light bulb at the error has it too. The error goes away a few seconds later.
+
+Where a type is in a package that one of yours needs ([RQ0226](../diagnostics/RQ0226.md)), the light bulb adds the `requires package`, with the version that is loaded, and the `use`.
 
 ## Packages with native code
 

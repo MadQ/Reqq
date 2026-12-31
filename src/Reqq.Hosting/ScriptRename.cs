@@ -31,7 +31,7 @@ public sealed class ScriptRename
 	public IReadOnlyList<ScriptFile> Files { get; }
 }
 
-/// <summary>A piece of a script to put another text in place of (<see cref="ScriptRename"/>).</summary>
+/// <summary>A piece of a script to put another text in place of (<see cref="ScriptRename"/>, <see cref="ScriptFix"/>).</summary>
 public sealed class ScriptEdit
 {
 	internal ScriptEdit(ScriptRange place, string newText)

@@ -8,7 +8,7 @@
 It isn't in the marketplace. Download `reqq-vscode-….vsix` from the [newest release](https://github.com/MadQ/Reqq/releases/latest) and install it:
 
 ```
-code --install-extension reqq-vscode-0.2.0.vsix
+code --install-extension reqq-vscode-0.3.0.vsix
 ```
 
 Or make the package yourself, in `editors/vscode`, with Node.js on the machine:
@@ -51,13 +51,16 @@ takes the full path in the setting `reqq.path`.
 - **Rename Symbol** (F2) gives any of them another name, wherever it is named, in the other scripts of the open folder too. Every script it would change is compiled first: with a new
 	error, or a word that would mean something else, nothing changes and the editor shows why. A module's procedures and constants can only be renamed with a folder open
 	that the module is in, as other scripts may use them. Scripts in `bin`, `obj`, `.git`, `node_modules` and linked folders are left out.
+- **A light bulb** at some errors and warnings has a change that puts them right: `otherwise` becomes `default`, a method gets its `()`, `x = null` becomes `x is null`. Click it, or press Ctrl+.
+	at the mistake. If the file has several of a kind, one more choice changes all of them. A type that isn't granted gets its `use` at the top, and a package that isn't fetched can be fetched from there. A warning can be turned off there too, with `#warn off` and `#warn on` around the place. Only what is
+	certain is offered, so a misspelled name has no light bulb.
 - **The outline** and *Go to Symbol in Editor* (Ctrl+Shift+O) list the procedures and constants.
 - **An error's ID** links to its page.
 - **An error in a module** shows at the `requires` that loads it, too. A module you have open counts as you see it, saved or not.
 - **A [library](../docs/language/libraries.md)** a script requires is read, not run: its types are known without a question. Build it again and the
 	script is checked against the new one.
 - **A [package](../docs/language/packages.md#in-an-editor)** a script requires is known once it was fetched. Until then it is an error: run the script, or choose *Reqq: Fetch Packages* from the menu of
-	the right mouse button or the command palette, which gets the packages in a terminal and runs nothing of them. The error goes away by itself.
+	the right mouse button or the command palette, which gets the packages in a terminal and runs nothing of them. The error goes away by itself. The light bulb at the error does the same.
 - **In a [project](../docs/language/projects.md#in-an-editor)** (`.rqproj`), a script has the project's packages and C# projects too, once `dotnet build` has built it.
 - **In a folder you don't trust**, or without a `reqq`, there are colors, but no errors, no completion, nothing under the mouse, and no script runs. *Output > Reqq* says why.
 - **After you replace `reqq`** with a newer one, use *Reqq: Restart Language Server* from the command palette. *Reqq: Stop Language Server* lets go of a
@@ -67,7 +70,10 @@ takes the full path in the setting `reqq.path`.
 ## Visual Studio
 
 `visualstudio/` is an extension for Visual Studio 2026. It shows a script's errors as you type, completes names, says what a name is under the mouse, goes
-to definitions (F12), finds references (Shift+F12), renames (Ctrl+R, Ctrl+R), and gives the words the colors they have in C#. It also closes brackets and quotes, comments lines out, and indents.
+to definitions (F12), finds references (Shift+F12), renames (Ctrl+R, Ctrl+R), offers fixes with a light bulb (Ctrl+.), and gives the words the colors they have in C#. It also closes brackets and quotes, comments lines out, and indents.
+
+Tab and Enter pick a name from the menu, and a method comes with its brackets. After a dot, a blank picks it too, and `(` picks anything that can be called. *Tools > Options > Languages > Reqq* has the tabs, the line numbers and the closing
+brackets, and *Auto list members* and *Parameter information*: turn those off, and the menus open only with Ctrl+Space and Ctrl+Shift+Space.
 
 Download `reqq-visualstudio-….vsix` from the [newest release](https://github.com/MadQ/Reqq/releases/latest) and double-click it. It isn't signed, and the installer says so.
 
@@ -82,7 +88,8 @@ artifacts\bin\Reqq.VisualStudio\release\Reqq.VisualStudio.vsix
 Visual Studio with its old list of what the extension has, and then there are colors but no errors.
 
 The errors come from `reqq --language-server`, as they do in Visual Studio Code, and nothing runs because you open it. The extension looks for `reqq` on the `PATH`, or takes
-the full path in *Tools > Options > Reqq*. When there is none, a bar at the top says so.
+the full path in *Tools > Options > Languages > Reqq > Program*, which also says which `reqq` is in use (in Visual Studio 2022: *Tools > Options > Reqq*, without that). When there is none, a bar at the
+top says so.
 
 **An error's page** opens with F1 on the error in the error list, or with *Show Error Help* from its menu: for a script you have open and for a project's build alike. A mistake that both
 find is listed once. For a script you have open, a click on the code (`RQ0100`) does it too, from the version of `reqq` after 0.1.0 on.

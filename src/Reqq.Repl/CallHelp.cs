@@ -28,6 +28,8 @@ sealed class CallHelp(ReqqSession session)
 	/// <summary>Whether the pane is open, as far as is known: it asked at the last key, and got something.</summary>
 	bool isOpen;
 
+	/// <summary>Whether the user sees it.</summary>
+	public bool IsOpen => isOpen;
 	/// <summary>The last answer, as one key may ask twice.</summary>
 	(string Text, int Caret, ScriptCall? Call)? last;
 

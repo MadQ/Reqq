@@ -69,6 +69,12 @@ static class LoadableTypes
 		TypeScope.FindNotGranted(name, arity) ?? FindByName(arity == 0 ? name : $"{name}`{arity}").FirstOrDefault();
 
 	/// <summary>
+	/// Whether .NET has a public type called <paramref name="name"/>, a metadata name, in another namespace than <paramref name="ns"/>: <c>System.Timers.Timer</c> beside <c>System.Threading.Timer</c>.
+	/// <see cref="FindNotGranted"/> gives one of them, which is enough for a message, but not to change a script by. Reads the <see cref="index"/>, which a run that only shows errors shouldn't wait for.
+	/// </summary>
+	public static bool IsElsewhere(string ns, string name) =>
+		Array.Exists(index.Value.Types.GetValueOrDefault(name) ?? [], t => IsSystem(t.Namespace) && t.Namespace != ns);
+	/// <summary>
 	/// The names, as a script writes them, of the public types in namespace <paramref name="ns"/>, and of the namespaces right
 	/// below it, in the assemblies the process was started with. Nothing is loaded.
 	/// </summary>

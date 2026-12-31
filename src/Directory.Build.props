@@ -5,7 +5,7 @@
 	<PropertyGroup>
 		<PackageIcon>icon.png</PackageIcon>
 		<PackageProjectUrl>https://github.com/MadQ/Reqq</PackageProjectUrl>
-		<PackageTags>reqq;scripting;script;language;rexx;repl</PackageTags>
+		<PackageTags>reqq;scripting;script;language;scripting-language;interpreter;rexx;arexx;repl</PackageTags>
 		<!-- The address and the commit, which a debugger gets the source from too (Source Link). -->
 		<PublishRepositoryUrl>true</PublishRepositoryUrl>
 		<EmbedUntrackedSources>true</EmbedUntrackedSources>

@@ -451,7 +451,7 @@ public sealed partial class ReqqSession
 		{
 			// Input that ended inside the entry: what it leaves open is the error. Binding it would add errors for
 			// the procedures of earlier entries it calls, which cannot be appended inside an open block.
-			var incomplete = new RunResult(ScriptDiagnostic.From(own.Diagnostics, own.Source), [], ran: false, exitValue: null);
+			var incomplete = new RunResult(ScriptDiagnostic.From(own.Diagnostics, own.Source, own), [], ran: false, exitValue: null);
 			return () => incomplete;
 		}
 

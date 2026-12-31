@@ -41,6 +41,9 @@ public sealed partial class Server
 	const int ContentModified = -32801;
 	const int RequestFailed = -32803;
 
+	/// <summary>The extensions' command that fetches the packages of the script in the editor.</summary>
+	const string FetchCommand = "reqq.fetchPackages";
+
 	/// <summary>What a script in no project is checked with, and what one in a project is (<see cref="EngineFor"/>).</summary>
 	readonly ReqqEngine engine, projects;
 	readonly string version;
@@ -48,7 +51,7 @@ public sealed partial class Server
 	readonly ModuleResolver? files;
 	readonly Dictionary<string, Document> documents = new(StringComparer.Ordinal);
 	readonly OpenFolders folders = new();
-	bool initialized, shutDown, linksCodes, relates, recolors, plainHover, hasStatusBar, takesSnippets;
+	bool initialized, shutDown, linksCodes, relates, recolors, plainHover, hasStatusBar, takesSnippets, picksByBlank, fetches, fetchesByMessage;
 
 	/// <summary>The requests not answered yet, in order. <c>ColorsOf</c> is the document whose text the answer is only good for: one whose colors are asked for, or a name of which is to change; null for one that a change of the document leaves as it was.</summary>
 	readonly List<(JsonNode Id, string? ColorsOf, Func<JsonNode?> Answer)> asked = [];
@@ -122,6 +125,9 @@ public sealed partial class Server
 
 		/// <summary>What the pieces of its text are, by its last check; null when that failed.</summary>
 		public IReadOnlyList<ScriptTextSpan>? Pieces;
+
+		/// <summary>What its last check found wrong in it, not in its modules; none when that failed.</summary>
+		public IReadOnlyList<ScriptDiagnostic> Problems = [];
 
 		/// <summary>The paths of the modules its last check loaded.</summary>
 		public readonly HashSet<string> Modules = new(FileUris.Paths);
@@ -302,6 +308,16 @@ public sealed partial class Server
 				var about = About(parameters, (document, text, at) => Rename(document, text, at, newName), renames ? Edits : (found, _) => Range(found.Place!));
 				asked.Add((id.DeepClone(), Text(parameters["textDocument"]?["uri"]), about));
 			}
+			else if (method == "textDocument/codeAction")
+			{
+				var uri = Text(parameters["textDocument"]?["uri"]) ?? "";
+				asked.Add((id.DeepClone(), uri, () => Fixes(uri, parameters)));
+			}
+			else if (method == "workspace/executeCommand" && fetchesByMessage && Text(parameters["command"]) == FetchCommand)
+			{
+				Notify("reqq/fetchPackages", []);
+				Answer(id, null);
+			}
 			else if (method == "textDocument/documentSymbol")
 			{
 				var text = documents.GetValueOrDefault(Text(parameters["textDocument"]?["uri"]) ?? "")?.Text;
@@ -359,7 +375,9 @@ public sealed partial class Server
 		recolors = (parameters["capabilities"] as JsonObject)?["workspace"]?["semanticTokens"]?["refreshSupport"]?.GetValue<bool>() == true;
 		// The formats the editor takes, the one it likes best first. Without a list it gets Markdown, as editors did before there was one.
 		plainHover = (parameters["capabilities"] as JsonObject)?["textDocument"]?["hover"]?["contentFormat"] is JsonArray { Count: > 0 } formats && Text(formats[0]) == "plaintext";
-		takesSnippets = (parameters["capabilities"] as JsonObject)?["textDocument"]?["completion"]?["completionItem"]?["snippetSupport"]?.GetValue<bool>() == true;
+		// Visual Studio puts a snippet's marks into the text. Its extension knows the one there is, and asks for it.
+		picksByBlank = Text((parameters["initializationOptions"] as JsonObject)?["callCaret"]) == "true";
+		takesSnippets = picksByBlank || (parameters["capabilities"] as JsonObject)?["textDocument"]?["completion"]?["completionItem"]?["snippetSupport"]?.GetValue<bool>() == true;
 		marksByPlace = (parameters["capabilities"] as JsonObject)?["textDocument"]?["signatureHelp"]?["signatureInformation"]?["parameterInformation"]?["labelOffsetSupport"]?.GetValue<bool>() == true;
 		// The protocol wants the longer answer only for an editor that says it asks first whether there can be another name.
 		var asksFirst = (parameters["capabilities"] as JsonObject)?["textDocument"]?["rename"]?["prepareSupport"]?.GetValue<bool>() == true;
@@ -369,7 +387,11 @@ public sealed partial class Server
 		linksCodes = inVisualStudio || publishes?["codeDescriptionSupport"]?.GetValue<bool>() == true;
 		// It doesn't show the error a request is refused with, either, so the extension puts the reason in the status bar. Others show the error.
 		hasStatusBar = Text((parameters["initializationOptions"] as JsonObject)?["statusBar"]) == "true";
-		return new()
+		// The extensions have the command 'Fetch Packages', which a quick fix can name. Visual Studio brings a fix's command to the server, whatever it is, so the server has to tell the extension.
+		var fetching = Text((parameters["initializationOptions"] as JsonObject)?["fetchPackages"]);
+		fetchesByMessage = fetching == "message";
+		fetches = fetchesByMessage || fetching == "command";
+		var answer = new JsonObject
 		{
 			["capabilities"] = new JsonObject
 			{
@@ -385,11 +407,16 @@ public sealed partial class Server
 				["referencesProvider"] = true,
 				["documentHighlightProvider"] = true,
 				["renameProvider"] = asksFirst ? new JsonObject { ["prepareProvider"] = true } : true,
+				["codeActionProvider"] = new JsonObject { ["codeActionKinds"] = new JsonArray("quickfix") },
 				["documentSymbolProvider"] = true,
 				["workspace"] = new JsonObject { ["workspaceFolders"] = new JsonObject { ["supported"] = true, ["changeNotifications"] = true } },
 			},
 			["serverInfo"] = new JsonObject { ["name"] = "reqq", ["version"] = version },
 		};
+		// Not to Visual Studio Code: it would make a command of that name, which its extension has made.
+		if (fetchesByMessage)
+			answer["capabilities"]!["executeCommandProvider"] = new JsonObject { ["commands"] = new JsonArray(FetchCommand) };
+		return answer;
 	}
 
 	void Notified(string method, JsonObject parameters)
@@ -452,6 +479,7 @@ public sealed partial class Server
 					document.Changed = document.AffectedByOther = true;
 	}
 
+	const string NotFetched = "the script's packages are not fetched yet: run it, or choose 'Fetch Packages' in the editor";
 	/// <summary>The engine's resolver of packages: those of the project of the document that is looked at, or else what was fetched for the script. It fetches none, as nobody can be asked here.</summary>
 	ScriptPackages PackagesOf(IReadOnlyList<RequiredPackage> packages)
 	{
@@ -467,7 +495,7 @@ public sealed partial class Server
 				return found.Problems.Count > 0 ? found : document.Packages.Load(found);
 		}
 
-		return new(packages.Select(package => PackageProblem.NotFound(package.Id, "the script's packages are not fetched yet: run it, or choose 'Fetch Packages' in the editor")));
+		return new(packages.Select(package => PackageProblem.NotFound(package.Id, NotFetched)));
 	}
 
 	/// <summary>The engine's resolver: the module on disk, with the editor's text when it is open there.</summary>
@@ -529,6 +557,7 @@ public sealed partial class Server
 		document.Files.Clear();
 		var before = document.Pieces;
 		document.Pieces = null;
+		document.Problems = [];
 		current = document;
 		try
 		{
@@ -541,10 +570,8 @@ public sealed partial class Server
 			}
 
 			var found = check.Diagnostics;
-			var published = new JsonArray();
-			foreach (var diagnostic in found)
-				if (IsOwn(diagnostic))
-					published.Add(Diagnostic(diagnostic, Range(diagnostic.Line, diagnostic.Column, diagnostic.EndLine, diagnostic.EndColumn), diagnostic.Message + Advice(diagnostic) + Advice(diagnostic, document)));
+			document.Problems = [.. found.Where(IsOwn)];
+			var published = new JsonArray([.. document.Problems.Select(diagnostic => Shown(diagnostic, document))]);
 			foreach (var module in found.Where(d => !IsOwn(d)).GroupBy(d => d.Path, FileUris.Paths))
 				published.Add(InModule(document, [.. module]));
 			Publish(document, published);
@@ -581,12 +608,69 @@ public sealed partial class Server
 	}
 
 	/// <summary>
+	/// The quick fixes for what is wrong in a request's range (<see cref="ScriptDiagnostic.Fixes"/>), as an answer; null without its document. A fix for all of a file is there once,
+	/// though each of its problems has it.
+	/// </summary>
+	JsonArray? Fixes(string uri, JsonObject parameters)
+	{
+		if (!documents.TryGetValue(uri, out var document) || parameters["range"] is not { } range)
+			return null;
+		// An editor that asks for one kind only, to organize a file's imports as it is saved, say, wants no fixes. '' is every kind.
+		if (parameters["context"]?["only"] is JsonArray only && !only.Any(kind => Text(kind) is "" or "quickfix"))
+			return [];
+		if (document.Changed)
+			Check(document);
+		var start = Place(range["start"]!);
+		var end = Place(range["end"]!);
+		var actions = new JsonArray();
+		var titles = new HashSet<(string, string)>();
+		foreach (var problem in document.Problems.Where(p => (p.Line, p.Column).CompareTo(end) <= 0 && (p.EndLine, p.EndColumn).CompareTo(start) >= 0))
+		{
+			// One command for all of the script's packages, which the editor runs for the script it shows.
+			if (fetches && problem.Id == "RQ0057" && problem.Message.Contains(NotFetched, StringComparison.Ordinal) && titles.Add((FetchCommand, "")))
+				actions.Add(new JsonObject
+				{
+					["title"] = "Fetch the script's packages",
+					["kind"] = "quickfix",
+					["diagnostics"] = new JsonArray(Shown(problem, document)),
+					["command"] = new JsonObject { ["title"] = "Fetch Packages", ["command"] = FetchCommand },
+					["isPreferred"] = true,
+				});
+
+			foreach (var (index, fix) in problem.Fixes.Index())
+			{
+				var edits = new JsonArray([.. fix.Edits.Select(edit => new JsonObject { ["range"] = Range(edit.Place), ["newText"] = edit.NewText })]);
+				if (!titles.Add((fix.Title, edits.ToJsonString())))
+					continue;
+				var action = new JsonObject
+				{
+					["title"] = fix.Title,
+					["kind"] = "quickfix",
+					["diagnostics"] = new JsonArray(Shown(problem, document)),
+					["edit"] = new JsonObject { ["changes"] = new JsonObject { [document.Uri] = edits } },
+				};
+				// What an editor's 'fix this' does without a menu: never to hide a warning.
+				if (index == 0 && !fix.Title.StartsWith("Turn ", StringComparison.Ordinal))
+					action["isPreferred"] = true;
+				actions.Add(action);
+			}
+		}
+
+		return actions;
+
+		static (int, int) Place(JsonNode place) => (place["line"]!.GetValue<int>() + 1, place["character"]!.GetValue<int>() + 1);
+	}
+
+	/// <summary>
 	/// What can complete the word at a request's place (<see cref="ReqqEngine.Complete"/>), as an answer to it; null without its document. The
 	/// range to replace is left out: it is the word before the caret, as the editor sees it too.
 	/// </summary>
 	Func<JsonNode?> Completions(JsonObject parameters)
 	{
 		if (!documents.TryGetValue(Text(parameters["textDocument"]?["uri"]) ?? "", out var document) || parameters["position"] is not { } position)
+			return () => null;
+		// Visual Studio asks when a character was deleted too (2), which no other editor does: Backspace in an empty line would open the menu.
+		if ((parameters["context"] as JsonObject)?["_vs_invokeKind"] is JsonValue invoked && invoked.TryGetValue<int>(out var how) && how == 2)
 			return () => null;
 		var text = document.Text;
 		var path = document.Path;
@@ -595,6 +679,11 @@ public sealed partial class Server
 		{
 			var items = new JsonArray();
 			var references = LookAt(document);
+			// As in C# there, but only after a dot: elsewhere the word may be a new variable's, as in 't = 1', which must not become 'total = 1'.
+			var word = caret;
+			while (word > 0 && (text[word - 1] == '_' || char.IsLetterOrDigit(text[word - 1])))
+				word--;
+			var blankPicks = picksByBlank && word > 0 && text[word - 1] == '.';
 			foreach (var item in EngineFor(document).Complete(text, caret, path, grantUses: true, references).Items)
 			{
 				// Of names that fit what is typed as well, the script's own come first and .NET's many types last.
@@ -626,6 +715,10 @@ public sealed partial class Server
 					shown["commitCharacters"] = new JsonArray();
 				}
 
+				// A typed bracket picks what it can call. The extension puts in the name for it, without the brackets.
+				var called = picksByBlank && inserted != item.Text && inserted.EndsWith(')');
+				if (blankPicks || called)
+					shown["commitCharacters"] = new JsonArray([.. blankPicks ? [" "] : Array.Empty<JsonNode>(), .. called ? ["("] : Array.Empty<JsonNode>()]);
 				items.Add((JsonNode)shown);
 			}
 
@@ -910,6 +1003,10 @@ public sealed partial class Server
 			: listed.FirstOrDefault(library => !File.Exists(library)) is { } missing ? $" '{Path.GetFileName(missing)}', a library of '{name}', is not there: build the project."
 			: "";
 	}
+
+	/// <summary>A problem of <paramref name="document"/>'s own, as its editor gets it.</summary>
+	JsonObject Shown(ScriptDiagnostic diagnostic, Document document) =>
+		Diagnostic(diagnostic, Range(diagnostic.Line, diagnostic.Column, diagnostic.EndLine, diagnostic.EndColumn), diagnostic.Message + Advice(diagnostic) + Advice(diagnostic, document));
 
 	/// <summary>What is wrong in a module, one line for all of it: at the <c>requires</c> of <paramref name="document"/>, which cannot run for it.</summary>
 	JsonObject InModule(Document document, ScriptDiagnostic[] found)

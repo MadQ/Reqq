@@ -76,6 +76,50 @@ sealed class Pairs(ReqqSession session)
 	/// <summary>Whether <paramref name="caret"/> is in the empty brackets of a list, where Enter adds a line though the entry is whole.</summary>
 	public bool IsInEmptyList(string text, int caret) => caret > 0 && caret < text.Length && text[caret - 1] == '[' && text[caret] == ']' && !IsText(text, caret - 1);
 
+	/// <summary>
+	/// Where Tab takes the caret in a call whose help is open: to the end of the string it is in, else to the end of the argument, else past the comma or the closing bracket after that.
+	/// Where it is already when nothing comes after it. Null where Tab is to indent: at the start of a line, and in a comment.
+	/// </summary>
+	public int? NextPlace(string text, int caret)
+	{
+		var kind = KindAt(text[..caret] + "+", caret);
+		if (caret > 0 && text.AsSpan((text.AsSpan(0, caret).LastIndexOf('\n') + 1)..caret).IsWhiteSpace() || kind == ScriptTextKind.Comment)
+			return null;
+		if (kind == ScriptTextKind.String)
+		{
+			for (var end = caret; end < text.Length; end++)
+				if (text[end] is '"' or '\'' && EndsText(text, end))
+					return end + 1;
+			return caret;
+		}
+
+		// A bracket or a comma in a string or a comment is none.
+		var code = text.ToCharArray();
+		foreach (var span in session.Classify(text))
+			if (span.Kind is ScriptTextKind.String or ScriptTextKind.Comment)
+				code.AsSpan(span.Start, span.Length).Fill('_');
+		var depth = 0;
+		for (var at = caret; at < code.Length; at++)
+		{
+			if (code[at] is '(' or '[' or '{')
+				depth++;
+			else if (depth > 0)
+				depth -= code[at] is ')' or ']' or '}' ? 1 : 0;
+			else if (code[at] is ',' or ')' or ']' or '}')
+			{
+				var argument = text.AsSpan(caret..at).TrimEnd().Length;
+				if (argument > 0)
+					return caret + argument;
+				at++;
+				if (code[at - 1] == ',')
+					while (at < code.Length && char.IsWhiteSpace(code[at]))
+						at++;
+				return at;
+			}
+		}
+
+		return text.AsSpan(caret).IsWhiteSpace() ? caret : text.AsSpan().TrimEnd().Length;
+	}
 	/// <summary>Whether the quote at <paramref name="at"/> ends the string that is there.</summary>
 	/// <remarks>Two ways to be in one: after a <c>}</c>, which has no kind, only what would come next is text; after the one character of a <c>char</c>, only what is there.</remarks>
 	bool EndsText(string text, int at) => at > 0 && (KindAt(text, at - 1) == ScriptTextKind.String || IsText(text, at)) && !IsText(text, at + 1);
