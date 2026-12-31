@@ -11,7 +11,8 @@ public class FixTests
 	/// <summary>
 	/// Each kind of fix, by a script with the one problem, what the fix is called, and the script it makes. The last ones of a kind are the places where the obvious change would be wrong:
 	/// <c>==</c> before <c>null</c> becomes <c>is</c>, as <c>=</c> is an error there; after an <c>is</c> or a <c>when</c>, <c>= null</c> loses its operator, as
-	/// <c>is is null</c> says nothing; and with one <c>+</c> changed of several, <c>b + 1</c> would be added first, and give another text.
+	/// <c>is is null</c> says nothing; and with one <c>+</c> changed of several, <c>b + 1</c> would be added first, and give another text. The ones without blanks would make one word
+	/// of two, <c>xisnull</c> or <c>return5</c>.
 	/// </summary>
 	[Test]
 	[Arguments("a as int? = null\nsay a otherwise 0", "Change 'otherwise' to 'default'", "a as int? = null\nsay a default 0")]
@@ -37,6 +38,12 @@ public class FixTests
 	[Arguments("n as int = '5'", "Leave the quotes out: 5", "n as int = 5")]
 	[Arguments("say int('5')", "Leave the quotes out: 5", "say int(5)")]
 	[Arguments("#dijkstra on\njump done\ndone:\nsay 1", "Write 'jump anyway'", "#dijkstra on\njump anyway done\ndone:\nsay 1")]
+	[Arguments("x as string? = \"a\"\nif x=null then say 1", "Test with 'is null'", "x as string? = \"a\"\nif x is null then say 1")]
+	[Arguments("x as string? = \"a\"\nif x<>null then say 1", "Test with 'is not null'", "x as string? = \"a\"\nif x is not null then say 1")]
+	[Arguments("x as string? = \"a\"\nif x==null then say 1", "Change '==' to 'is'", "x as string? = \"a\"\nif x is null then say 1")]
+	[Arguments("x as string? = \"a\"\nif x is=null then say 1", "Test with 'null'", "x as string? = \"a\"\nif x is null then say 1")]
+	[Arguments("x as string? = \"a\"\nif x is<>null then say 1", "Test with 'not null'", "x as string? = \"a\"\nif x is not null then say 1")]
+	[Arguments("procedure f() as int\n\treturn'5'\nend\nsay f()", "Leave the quotes out: 5", "procedure f() as int\n\treturn 5\nend\nsay f()")]
 	public async Task A_fix_takes_the_problem_away(string source, string title, string changed)
 	{
 		// '== null' is two problems, and the first one's fix is for both.
@@ -49,7 +56,7 @@ public class FixTests
 
 	/// <summary>
 	/// Where the change is a guess, or would only bring another error, there is none: <c>otherwise</c> as a name; a method that needs an argument, or gives nothing to say; <c>null</c>
-	/// compared with what never is; a <c>-</c> after the <c>+</c>, which may be meant for a number; a comment where the blank is; and a misspelt name.
+	/// compared with what never is; a <c>-</c> after the <c>+</c>, which may be meant for a number; a comment where the blank is; and a misspelled name.
 	/// </summary>
 	[Test]
 	[Arguments("say otherwise")]
@@ -112,6 +119,18 @@ public class FixTests
 		await Assert.That(Apply(before + code, Check(before + code).Single().Fixes[^1])).IsEqualTo(before + expected);
 	}
 
+	/// <summary>
+	/// Where the two directives must go around a whole <c>if</c>, those that are inside it already may undo them. In the first script a <c>#warn on</c> in the <c>then</c> branch would turn the
+	/// warning on again before its place in the <c>else</c>. In the second a <c>#warn off</c> after the place counts to the end of the file, and the new <c>#warn on</c> would bring back the
+	/// warning of the last line. Both keep the fix of the text and are not offered this one.
+	/// </summary>
+	[Test]
+	[Arguments("xs = [1]\nif 1 = 1 then do\n\t#warn off RQ0205\n\tsay xs [0]\n\t#warn on RQ0205\nend\nelse say xs [0]")]
+	[Arguments("xs = [1]\nif 1 = 1 then say xs [0]\nelse do\n\t#warn off RQ0205\n\tsay 1\nend\nsay xs [0]")]
+	public async Task A_warning_is_not_turned_off_against_other_directives(string source)
+	{
+		await Assert.That(Check(source).Single().Fixes.Select(fix => fix.Title)).IsEquivalentTo(["Remove the blank before the '['"]);
+	}
 	/// <summary>
 	/// A module's problem is fixed in the module: the places of the changes name its file and count its lines, not those of the script and the module together. Both files have
 	/// the mistake, and <i>every</i> means those of one file, as the other may not even be open.

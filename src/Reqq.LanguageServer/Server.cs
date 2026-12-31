@@ -977,6 +977,7 @@ public sealed partial class Server
 	/// <summary>A problem of <paramref name="document"/>'s own, as its editor gets it.</summary>
 	JsonObject Shown(ScriptDiagnostic diagnostic, Document document) =>
 		Diagnostic(diagnostic, Range(diagnostic.Line, diagnostic.Column, diagnostic.EndLine, diagnostic.EndColumn), diagnostic.Message + Advice(diagnostic) + Advice(diagnostic, document));
+
 	/// <summary>What is wrong in a module, one line for all of it: at the <c>requires</c> of <paramref name="document"/>, which cannot run for it.</summary>
 	JsonObject InModule(Document document, ScriptDiagnostic[] found)
 	{

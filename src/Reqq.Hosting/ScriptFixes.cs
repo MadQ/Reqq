@@ -41,7 +41,21 @@ sealed class ScriptFixes(ParseResult tree, IReadOnlyList<Diagnostic> diagnostics
 	}
 
 	ScriptFix Fix(string title, IEnumerable<(TextSpan Span, string Text)> edits) =>
-		new(title, [.. edits.OrderBy(edit => edit.Span.Start).Select(edit => new ScriptEdit(ScriptRange.Of(Source, edit.Span), edit.Text))]);
+		new(title, [.. edits.OrderBy(edit => edit.Span.Start).Select(edit => new ScriptEdit(ScriptRange.Of(Source, edit.Span), Apart(edit.Span, edit.Text)))]);
+
+	/// <summary><paramref name="text"/>, with a blank where it would grow together with the word beside <paramref name="span"/>: <c>x=null</c> is not to become <c>xisnull</c>.</summary>
+	string Apart(TextSpan span, string text)
+	{
+		var source = Source.Utf8.Span;
+		var before = span.Start > 0 && IsWord(source[span.Start - 1]);
+		var after = span.End < source.Length && IsWord(source[span.End]);
+		if (text.Length == 0)
+			return before && after ? " " : "";
+		return $"{(before && IsWord(text[0]) ? " " : "")}{text}{(after && IsWord(text[^1]) ? " " : "")}";
+
+		// Beyond ASCII it takes any byte for a letter's: a blank too many does no harm.
+		static bool IsWord(int c) => c is '_' or >= 0x80 || char.IsAsciiLetterOrDigit((char)c);
+	}
 
 	/// <summary>The fix for all diagnostics in the file of <paramref name="like"/> whose change is of the same kind; null when that is the only one.</summary>
 	ScriptFix? Every(Diagnostic like, string kind)
@@ -186,7 +200,7 @@ sealed class ScriptFixes(ParseResult tree, IReadOnlyList<Diagnostic> diagnostics
 		var path = Source.GetPlace(diagnostic.Span.Start).Path;
 		var text = Source.GetText(path).Span;
 		var start = Source.StartOf(path);
-		var (errors, directives) = Count(Source.GetText(path));
+		var (errors, directives, _) = Count(Source.GetText(path));
 
 		var token = TokenAt(diagnostic.Span.Start);
 		var nodes = tree.Nodes;
@@ -216,21 +230,27 @@ sealed class ScriptFixes(ParseResult tree, IReadOnlyList<Diagnostic> diagnostics
 			var off = $"{indentation}#warn off {diagnostic.Id}{lineBreak}";
 			var on = $"{lineBreak}{indentation}#warn on {diagnostic.Id}";
 			byte[] changed = [.. text[..from], .. Encoding.UTF8.GetBytes(off), .. text[from..to], .. Encoding.UTF8.GetBytes(on), .. text[to..]];
-			// Tried rather than worked out. Two directives more also says that neither is in a string or a comment.
-			if (Count(changed) is var (errorsThen, directivesThen) && errorsThen <= errors && directivesThen == directives + 2)
+			// A '#warn off' within these lines may count below them too, where the new '#warn on' would end it. More lines have it as well.
+			if (tree.WarningsOffAt(start + to).Contains(diagnostic.Code))
+				return null;
+
+			// Tried rather than worked out. Two directives more also says that neither is in a string or a comment. And a '#warn on' within these lines
+			// may turn the warning on again before its place.
+			if (Count(changed) is var (errorsThen, directivesThen, parsedThen) && errorsThen <= errors && directivesThen == directives + 2
+				&& parsedThen.WarningsOffAt(diagnostic.Span.Start - start + Encoding.UTF8.GetByteCount(off)).Contains(diagnostic.Code))
 				return Fix($"Turn {diagnostic.Id} off here, with '#warn off'", [(new(start + from, 0), off), (new(start + to, 0), on)]);
 		}
 
 		return null;
 
-		static (int Errors, int Directives) Count(ReadOnlyMemory<byte> text)
+		static (int Errors, int Directives, ParseResult Parsed) Count(ReadOnlyMemory<byte> text)
 		{
 			var parsed = Parser.Parse(SourceText.FromUtf8(text));
 			var directives = 0;
 			foreach (ref readonly var token in parsed.Lex.Tokens)
 				if (token.Kind == TokenKind.Directive)
 					directives++;
-			return (parsed.Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Error), directives);
+			return (parsed.Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Error), directives, parsed);
 		}
 	}
 
