@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-30 20:43 EST (Eastern Standard Time)**
+**2026-12-30 20:45 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `01cd3f9`, fixes in the REPL. The version is 0.3.0, not published yet. All 4,226 tests passed on Windows with it. No branch waits.
+merged into `dev` and pushed. The last merge is `4806a18`, a longer time limit in one test. The version is 0.3.0, not published yet. All 4,226 tests passed on Windows with `01cd3f9`, the merge before it. No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.2.0, made from `2f9b53ad`, tag `v0.2.0`.
 
@@ -140,6 +140,7 @@ merged into `dev` and pushed. The last merge is `01cd3f9`, fixes in the REPL. Th
 | `e1757d5` | Quick fixes (idea 25, first part): `ScriptDiagnostic.Fixes`, a light bulb in Visual Studio Code and Visual Studio. The changes of the text, all of a kind in a file, and `#warn off` around a place. Tried in both editors |
 | `550ecbb` | Quick fixes, second part: a missing `use` or `requires package` is added at the top, and *Fetch Packages* at RQ0057. Both extensions changed. Tried in both editors |
 | `01cd3f9` | REPL: Tab on the empty prompt brings the last entry put right, or its `#allow` and then the entry again; Tab in a call whose help is open goes on to the next place |
+| `4806a18` | A tiering test gives the background compile a minute, not 10 seconds (#46): on a busy processor the wait was measured at 16 s, with every compile successful. The trial run of *Release* passed again for `2bcc164`, so without `01cd3f9` |
 
 What comes next is the owner's choice: see *Next*.
 
