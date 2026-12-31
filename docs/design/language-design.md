@@ -3006,12 +3006,15 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 			- *The changes are the answer,* never written to a file: the editor makes them, and can undo them. A refusal is an error to the editor, which shows it.
 				Visual Studio doesn't (tried 2026-12-28), so there the extension shows the reason in the status bar
 				([Visual Studio](visual-studio.md)).
-		- *Quick fixes,* agreed 2026-12-30. The first part is built: the ones that change the text at the mistake, and turning a warning off. What adds a line at the top
-			(`use`, `requires package`) and fetching packages come next.
+		- *Quick fixes,* agreed and built 2026-12-30: the ones that change the text at the mistake, those that add a line at the top, turning a warning off, and fetching packages
+			([packages](packages.md#in-editors)).
 			- *Only what is certain.* A fix may not guess: `ToUpper` gets its `()` only if it can be called with nothing, and `x = null` becomes `x is null` only where `x` can be null.
 				*Set aside:* the name a misspelled one was meant to be.
 			- *The engine makes them* (`ScriptDiagnostic.Fixes`), so any host has them, and only when they are asked for. They are changes for the editor to make, as a rename's are.
 			- *All of a kind in the file at once* is a second choice, when there are several, as after a word of the language was renamed.
+			- *A line at the top* is a `use` (RQ0133, RQ0225), or the `requires package` for a type of a package that another one needs (RQ0226), with its `use`. It goes below the last of its kind, else above
+				the first clause. A comment that starts the file stays first, and one right above the first clause stays with that. While a package or a library of the script's is missing, no `use` of .NET's
+				own types is offered: the name may be the package's.
 			- *A warning is turned off for its place only,* by a `#warn off` on the line above and a `#warn on` on the line below. `#warn` can't be everywhere, so the text with both is parsed
 				first, and they go around the smallest piece of the script that can have them.
 		- *The extension runs `reqq` from the `PATH`,* or from the setting `reqq.path`, and only in a folder the user trusts: a folder's own settings
@@ -3986,4 +3989,4 @@ Open questions elsewhere:
 - 2026-12-29: §3: the directive `#warn off RQ0205` turns a warning off, and `on` turns it on again, from its line on. New diagnostics RQ0060 and RQ0061.
 	`#dijkstra on` is short for `#warn on RQ0666`, so in the REPL it now holds for the entries after it too.
 - 2026-12-29: §3, a fix: a `//` comment may follow a directive, as `--` and `/*` could.
-- 2026-12-30: §13: quick fixes in the editors, for what can be put right without a guess, and to turn a warning off (`ScriptDiagnostic.Fixes`).
+- 2026-12-30: §13: quick fixes in the editors, for what can be put right without a guess, to add a missing `use` or `requires package`, and to turn a warning off (`ScriptDiagnostic.Fixes`).

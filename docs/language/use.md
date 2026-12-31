@@ -92,6 +92,11 @@ does what granting what it names would do:
 
 In the REPL, it holds for the entries after it.
 
+## In an editor
+
+The light bulb at a type that is not granted, or that is in one of the script's libraries and named by no `use`, adds the `use` at the top. With several missing, it can add all of
+them at once.
+
 ## Grants
 
 The `reqq` command prints the `--allow` options that grant what is missing. A host that embeds Reqq learns what to grant

@@ -289,12 +289,12 @@ sealed partial class BodyBinder
 		{
 			var own = program.Types.IsFromLibrary(needed);
 			Report(own ? DiagnosticCode.LibraryTypeNotUsed : DiagnosticCode.LibraryNotRequired,
-				at, needed.FullName!.Replace('+', '.').Split('`')[0], own ? needed.Assembly.GetName().Name : program.Types.NeededName(needed.Assembly));
+				at, needed.FullName!.Replace('+', '.'), own ? needed.Assembly.GetName().Name : program.Types.NeededName(needed.Assembly));
 			return;
 		}
 
-		// With dots for a nested type, as the script writes it, where .NET has a '+'.
-		Report(DiagnosticCode.TypeNotGranted, at, (lacking.IsConstructedGenericType ? lacking.GetGenericTypeDefinition() : lacking).FullName?.Replace('+', '.') ?? name ?? lacking.Name);
+		// With dots for a nested type, as the script writes it, where .NET has a '+'. The last argument is for an editor's fix: a 'use' doesn't help where there is nothing to grant.
+		Report(DiagnosticCode.TypeNotGranted, at, (lacking.IsConstructedGenericType ? lacking.GetGenericTypeDefinition() : lacking).FullName?.Replace('+', '.') ?? name ?? lacking.Name, needed is null ? "never" : null);
 		if (needed is not null)
 			program.NeedGrant(needed, at.Span.Start);
 

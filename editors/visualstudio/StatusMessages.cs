@@ -6,7 +6,7 @@ using StreamJsonRpc;
 namespace Reqq.VisualStudio;
 
 /// <summary>
-/// Gets the server's own messages, which are not the protocol's: a text for the status bar. The server sends one as the options of the handshake ask for it
+/// Gets the server's own messages, which are not the protocol's: a text for the status bar, and that the quick fix <i>Fetch Packages</i> was picked. The server sends one as the options of the handshake ask for it
 /// (<see cref="ReqqLanguageClient.InitializationOptions"/>). Public, as the methods are called by their names.
 /// </summary>
 /// <remarks>
@@ -27,4 +27,8 @@ public sealed class StatusMessages
 			bar.FreezeOutput(0);
 		bar.SetText(message);
 	}
+
+	/// <summary>Does what the menu's <i>Fetch Packages</i> does, for the script in the editor. Visual Studio brings a fix's command to the server, which sends it here.</summary>
+	[JsonRpcMethod("reqq/fetchPackages")]
+	public Task FetchPackagesAsync() => RunScript.RunAsync(RunScript.FetchCommandId);
 }
