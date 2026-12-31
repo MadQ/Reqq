@@ -249,7 +249,7 @@ Other languages show the range: PeachPie's documentation says Visual Studio open
 	with its PDB, both from memory. *Agreed 2026-12-26.* It stops in modules and lambdas, steps from one into the other and back, and passes over Reqq's own code when `reqq` is a Release build. The sandbox stays.
 	Runs without `--debug` are as they were.
 - **Ctrl+C is not shown as an error** of the script. It is an exception that leaves the script's code, and a debugger with *Just My Code* stops at those. So the script's thread catches a cancellation in a method
-	of its own, with .NET's `DebuggerDisableUserUnhandledExceptions` [docs][unhandled]. Errors are caught elsewhere, so the debugger stops where they are thrown, as before. *Not yet:* the body of an `async` call, which
+	of its own, with .NET's `DebuggerDisableUserUnhandledExceptions` [docs][unhandled]. Errors are caught elsewhere, so the debugger stops where they are thrown, as before [tried]. *Not yet:* the body of an `async` call, which
 	the runtime catches, and a cancellation that .NET code wrapped, as `List.Sort` does.
 - *Set aside:* a debug adapter of our own, for the Debug Adapter Protocol, which would serve Code and Visual Studio both [docs][dap]. It is a whole debugger to write, and what it would give beyond this is little:
 	watches in Reqq and not C#, the code of an `interpret`, and editors such as VSCodium, where Microsoft's debugger may not be used. It is [idea 24](dumb-ideas.md).
