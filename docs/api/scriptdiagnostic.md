@@ -34,6 +34,14 @@ public int EndLine { get; }
 
 The line it ends on, from 1: [`Line`](scriptdiagnostic.md#line) for most.
 
+### Fixes
+
+```csharp
+public IReadOnlyList<ScriptFix> Fixes { get; }
+```
+
+The changes that would take it away, the one to pick first being first; none when only the writer knows what was meant. After the ones for its text comes, for a warning, one that turns it off at its place with `#warn off`. They are looked for when asked for, and for nothing else.
+
 ### Id
 
 ```csharp

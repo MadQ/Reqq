@@ -79,6 +79,40 @@ foreach (var diagnostic in engine.Check(script, "job.reqq", grantUses: true).Dia
 	engine grants it to nobody. `Path` is one, as the script doesn't ask for it. Leave it out to check against what the engine grants.
 - Nothing of the script runs, but its [modules](../language/requires.md) are loaded, through `engine.Modules`.
 
+Some mistakes can be put right without guessing what was meant. A diagnostic's `Fixes` has the changes that do it, for an editor to offer:
+
+<!-- from: samples/Embed/Failures.cs -->
+```csharp
+var engine = new ReqqEngine();
+var script = """
+	name as string? = null
+	say name otherwise "nobody"
+	digit as int = '5'
+	say totl
+	""";
+foreach (var diagnostic in engine.Check(script).Diagnostics)
+{
+	output.WriteLine($"{diagnostic.Id}, fixes: {diagnostic.Fixes.Count}");
+	foreach (var fix in diagnostic.Fixes)
+		output.WriteLine($"\t{fix.Title}: {string.Join(", ", fix.Edits.Select(edit => $"'{edit.NewText.Trim()}' at {edit.Place.Line},{edit.Place.Column}"))}");
+}
+```
+
+```output
+RQ0100, fixes: 1
+	Change 'otherwise' to 'default': 'default' at 2,10
+RQ0230, fixes: 2
+	Leave the quotes out: 5: '5' at 3,16
+	Turn RQ0230 off here, with '#warn off': '#warn off RQ0230' at 3,1, '#warn on RQ0230' at 3,19
+RQ0100, fixes: 0
+```
+
+- Most have none, as `totl` here: what it should have been would be a guess.
+- Nothing is changed for you. The edits are in the order of the text, each with its place before any of them is made, so make the last one first.
+- With several mistakes of a kind, there is a second fix that puts all of them right in the file.
+- A warning or a hint can always be [turned off](../language/source.md#turning-a-warning-off) where it is, unless `#warn` can't be put there.
+- They are worked out when you ask for them, so a check that doesn't costs nothing more.
+
 An editor wants the script's colors too. `Classify` gives them with the same check, which it hands out as `check`:
 
 <!-- from: samples/Embed/Failures.cs -->

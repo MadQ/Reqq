@@ -4,7 +4,7 @@
 public sealed class ScriptEdit
 ```
 
-A piece of a script to put another text in place of ([`ScriptRename`](scriptrename.md)).
+A piece of a script to put another text in place of ([`ScriptRename`](scriptrename.md), [`ScriptFix`](scriptfix.md)).
 
 ## Properties
 

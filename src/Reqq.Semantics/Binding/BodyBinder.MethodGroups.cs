@@ -278,18 +278,30 @@ sealed partial class BodyBinder
 	{
 		if (NaturalTypeOf(group) is { } natural)
 			return ConvertGroup(group, natural, group.Syntax);
-		ReportNotCalled(group.Syntax, group.Name);
+		ReportNotCalled(group.Syntax, group.Name, group.Methods);
 		return new BoundError(group.Syntax);
 	}
 
 	/// <summary>
 	/// RQ0134 for a method that is not called. 'Math.Max (1, 2)' has its parentheses, but a blank before them, which
-	/// joins two values; the message then says that and not to write what is there.
+	/// joins two values; the message then says that and not to write what is there. The second argument also says whether <c>()</c> alone would do, for an editor's fix.
 	/// </summary>
-	void ReportNotCalled(SyntaxNode at, string name)
+	void ReportNotCalled(SyntaxNode at, string name, IEnumerable<MethodInfo> methods, bool areExtensions = false)
 	{
 		var rest = program.Tree.Source.Utf8.Span[at.Span.End..].TrimStart(" \t"u8);
-		Report(DiagnosticCode.MethodNotCalled, at, name, rest is [(byte)'(', ..] ? "before a blank" : "");
+		Report(DiagnosticCode.MethodNotCalled, at, name, rest is [(byte)'(', ..] ? "before a blank" : methods.Any(NeedsNoArguments) ? "without arguments" : "");
+
+		bool NeedsNoArguments(MethodInfo method)
+		{
+			var parameters = method.GetParameters();
+			return method.ReturnType != typeof(void)
+				&& parameters.Skip(areExtensions ? 1 : 0).All(p => p.IsOptional)
+				// What it is called on says what an extension's type arguments are, or nothing does.
+				&& (!method.IsGenericMethodDefinition || areExtensions && method.GetGenericArguments().All(argument => Names(parameters[0].ParameterType, argument)));
+		}
+
+		static bool Names(Type type, Type argument) =>
+			type == argument || type.GetElementType() is { } element && Names(element, argument) || type.GetGenericArguments().Any(inner => Names(inner, argument));
 	}
 
 	/// <summary>A procedure's group with no delegate type to go to: Func or Action of its parameters and result, which every procedure has.</summary>

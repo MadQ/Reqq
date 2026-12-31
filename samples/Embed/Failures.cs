@@ -10,6 +10,7 @@ static class Failures
 	{
 		Thrown(output);
 		Checked(output);
+		Fixed(output);
 		Colored(output);
 		Completed(output);
 		Described(output);
@@ -58,6 +59,22 @@ static class Failures
 			output.WriteLine($"{diagnostic.Line},{diagnostic.Column} to {diagnostic.EndLine},{diagnostic.EndColumn}: {diagnostic.Id}");
 	}
 
+	static void Fixed(TextWriter output)
+	{
+		var engine = new ReqqEngine();
+		var script = """
+			name as string? = null
+			say name otherwise "nobody"
+			digit as int = '5'
+			say totl
+			""";
+		foreach (var diagnostic in engine.Check(script).Diagnostics)
+		{
+			output.WriteLine($"{diagnostic.Id}, fixes: {diagnostic.Fixes.Count}");
+			foreach (var fix in diagnostic.Fixes)
+				output.WriteLine($"\t{fix.Title}: {string.Join(", ", fix.Edits.Select(edit => $"'{edit.NewText.Trim()}' at {edit.Place.Line},{edit.Place.Column}"))}");
+		}
+	}
 	static void Colored(TextWriter output)
 	{
 		var engine = new ReqqEngine();

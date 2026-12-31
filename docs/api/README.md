@@ -28,8 +28,9 @@ The types are in the namespace `Reqq.Hosting`, but for the two exceptions, which
 | [`ScriptCompletionKind`](scriptcompletionkind.md) | What a [`ScriptCompletion`](scriptcompletion.md) names. |
 | [`ScriptCompletions`](scriptcompletions.md) | What [`Complete`](reqqsession.md#complete) offers. |
 | [`ScriptDiagnostic`](scriptdiagnostic.md) | A problem the compiler found in a script, with its place ([language design §12](../design/language-design.md#12-embedding)). |
-| [`ScriptEdit`](scriptedit.md) | A piece of a script to put another text in place of ([`ScriptRename`](scriptrename.md)). |
+| [`ScriptEdit`](scriptedit.md) | A piece of a script to put another text in place of ([`ScriptRename`](scriptrename.md), [`ScriptFix`](scriptfix.md)). |
 | [`ScriptFile`](scriptfile.md) | A script or a module beside the one an editor asks about, which may name what that one declares ([`FindReferences`](reqqengine.md#findreferences), [`Rename`](reqqengine.md#rename)). |
+| [`ScriptFix`](scriptfix.md) | A change to a script that takes away what a diagnostic is about ([`Fixes`](scriptdiagnostic.md#fixes)), such as `default` in place of `otherwise`. |
 | [`ScriptLibrary`](scriptlibrary.md) | A .NET library a [`LibraryResolver`](libraryresolver.md) found. |
 | [`ScriptModule`](scriptmodule.md) | A module a [`ModuleResolver`](moduleresolver.md) found. |
 | [`ScriptOutlineItem`](scriptoutlineitem.md) | A procedure or a constant in the outline of a script ([`Outline`](reqqengine.md#outline)). |

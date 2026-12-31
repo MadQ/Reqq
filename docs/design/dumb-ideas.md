@@ -647,9 +647,8 @@ The price is a whole debugger to write and keep: stepping, the calls that led th
 
 ## 25. A light bulb at an error, that fixes it
 
-**Status:** raw (2026-12-26), from the plan for [packages in editors](packages.md#in-editors).
-
-The language server has no quick fixes. These could be the first ones:
+**Status:** adopted (2026-12-30), from the plan for [packages in editors](packages.md#in-editors). Built: the fixes that change the text at the mistake, and turning a warning off
+([language design §13](language-design.md#13-repl)). The three below come next. Set aside: guessing which name a misspelled one was meant to be.
 
 - **fetch the package** that an RQ0057 is about;
 - **add the `use`** that an RQ0225 asks for;

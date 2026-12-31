@@ -268,3 +268,7 @@ Reqq.Hosting.ScriptRename.Files.get -> System.Collections.Generic.IReadOnlyList<
 Reqq.Hosting.ScriptRename.Place.get -> Reqq.Hosting.ScriptRange?
 Reqq.Hosting.ScriptRename.Refusal.get -> string?
 Reqq.Hosting.ScriptRename.Text.get -> string!
+Reqq.Hosting.ScriptDiagnostic.Fixes.get -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptFix!>!
+Reqq.Hosting.ScriptFix
+Reqq.Hosting.ScriptFix.Edits.get -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptEdit!>!
+Reqq.Hosting.ScriptFix.Title.get -> string!

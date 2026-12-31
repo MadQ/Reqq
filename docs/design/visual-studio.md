@@ -63,6 +63,7 @@ What to expect to differ from Code:
 - **A refused rename.** Visual Studio doesn't show the error [tried], and shows the protocol's `window/showMessage` in a bar over the editor, which has to be closed [tried].
 	So the server sends the reason in a message of its own, `reqq/status`, and the extension puts it in the status bar (`StatusMessages.cs`). It asks for that with the option
 	`statusBar`, so an extension that doesn't know the message never gets it.
+- **Quick fixes.** Visual Studio asks for them for the whole line of the caret, shows the server's titles in the light bulb and makes the change that is picked [tried]. Nothing of ours is needed.
 - **Completion.** Visual Studio announces no snippets, and puts their marks into the text as they are [tried]. So the extension asks for them with an option, `callCaret`, and picks a call itself
 	(`CompletionPick.cs`): it puts in the name and then *types* the `(`. The editor closes the bracket, lets `)` be typed over and shows what the call takes, which it does for no text that is
 	put in [tried]. With *Automatic brace completion* off there is no `)`, as when one types. A blank picks a member after a dot, as in C#. Elsewhere it doesn't: `t = 1` may name a new variable, and must not become
@@ -311,6 +312,7 @@ The extension in 17.14, the lowest version it names. The one here has an evaluat
 - 2026-12-29: in Visual Studio, a method comes with its brackets, a blank picks a member after a dot, the menu stays closed in an empty line, and Reqq has a page under *Languages* in the options.
 - 2026-12-30: the path of `reqq` is on the new options page of Visual Studio 2026, which says which `reqq` is in use.
 - 2026-12-30: in Visual Studio, `(` picks what can be called, Enter after a whole word starts the next line, and quotes and braces close between brackets and quotes too.
+- 2026-12-30: a light bulb offers the server's quick fixes.
 
 [lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio
 [experimental]: https://github.com/microsoft/VSExtensibility/blob/main/docs/experimental_apis.md
