@@ -111,6 +111,7 @@ Non-goals: running existing Rexx programs unchanged; ANSI Rexx conformance.
 	comments and flags the next token. *Decided 2026-12-20:* both spellings stay, as Reqq has both
 	`//` and `--` comments, and a doc comment holds **Markdown**, not C#'s XML: it reads well in
 	the source (words over symbols), as Reqq's own documentation does. Nothing reads them yet.
+	*Decided 2026-12-30, not built:* the text up to the first blank line or list is the summary, and a list item that starts with an argument's name and a colon, `- name: the text`, describes that argument.
 - Consequence: `--` is never an operator, so a double negation needs a blank: `- -x`.
 
 ### Clauses and lines
@@ -2980,6 +2981,11 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 			- *Not in the lines of a block lambda* that is an argument: the help would stay open over all of them.
 			- *Not for* a cast, a `dynamic` value's method, or .NET's own documentation, as in a hover. *Not yet* for an index: most take one argument that is
 				plain from the value, and a `[` starts a list too.
+		- *Documentation,* agreed 2026-12-30, to be built after 0.3.0 is out: the summary below the signature in completion and in a hover, and in the help with a call the text of the argument too.
+			- *From three places:* a procedure's doc comments ([§3](#3-lexical-structure)), a module's included; the XML file beside a library or in a package; and for .NET the XML files of the SDK's
+				reference packs. Those are 32 MB, so `reqq` doesn't bring them: without an SDK there is no text.
+			- *Looked up for the item that is marked,* not for the whole list. In a trial, finding one member in all 116 of .NET's files took 21 ms as bytes, and reading them all as XML 556 ms.
+			- *In two slices:* the hosting API and the editors, then the REPL. There the first sentence shows beside the list as soon as an item is marked, and no more, as the box covers the user's lines.
 		- *Find references and rename,* agreed 2026-12-28, in three slices, all built the same day: references in a script and its modules, rename there,
 			and the other scripts of the open folder.
 			- *What a script declares:* variables, constants, parameters, procedures and labels. Not .NET's names, nor those a host exposes.
@@ -3998,3 +4004,4 @@ Open questions elsewhere:
 - 2026-12-29: §3, a fix: a `//` comment may follow a directive, as `--` and `/*` could.
 - 2026-12-30: §13: quick fixes in the editors, for what can be put right without a guess, to add a missing `use` or `requires package`, and to turn a warning off (`ScriptDiagnostic.Fixes`).
 - 2026-12-30: §13, *REPL*: Tab on the empty prompt brings the last entry back put right, or the `#allow` it needs; in a call whose help is open Tab goes on to the next place.
+- 2026-12-30: §3 and §13, *Editors*: documentation in completion, hover and the help with a call is agreed, and how a doc comment describes an argument. Not built yet.

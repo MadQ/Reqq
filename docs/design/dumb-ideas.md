@@ -799,3 +799,23 @@ One the user can customize. Best would be if it stayed at the bottom, but how do
 - **A dim line above each prompt** needs none of that. It scrolls away with the entry, and so says later in which folder each one ran. The better start.
 - **Customized how?** By a procedure that gives the text, rather than by a format language of its own. There is no file yet that the REPL runs at its start, to define it in.
 - **The folder changes with `#cd`** (built 2026-12-29), which says the new one, as no prompt does. A `!cd` changes only its own shell's.
+
+
+## 31. Code and VS need REPLs too.
+
+**Status:** promising (2026-12-30).
+
+The REPL is there, in `reqq`. What an editor adds is the way from the script to it.
+
+- **Visual Studio Code: `reqq` in its terminal.** The extension opens a script there already, so a command *Reqq: Open REPL* is little work, and it has the colors, the completion and Tab as they
+	are. To be tried: whether PrettyPrompt draws well in that terminal, and which keys the editor keeps for itself, Ctrl+Space being one to look at.
+- **The useful part is *Run Selection in REPL*:** the lines that are marked, or the clause at the caret, go to the open REPL, as Python's and PowerShell's extensions do. Text sent to a terminal arrives as
+	typed keys, so closing brackets, completion and Enter in the middle of a block would all act on it. Sent as a paste it is one entry, if PrettyPrompt takes a bracketed paste: to be tried first, as everything hangs on it.
+- **Visual Studio: a console window** to start with, as *Run Script* has, since an extension has no documented way to run something in the terminal pane ([Visual Studio](visual-studio.md)). Sending a selection to it
+	needs another way in. A tool window like *C# Interactive* would be a second REPL to write and to keep up: not before someone misses it.
+- **A way in that is no keyboard** would serve both: `reqq` listens on a pipe that the extension names, and an entry that comes there is shown and run as if typed. It must be the user's own editor and
+	nobody else's, as an entry can do whatever the REPL was allowed.
+- **Which folder, and which grants?** The script's folder, so that its `requires` work. The grants are the REPL's own, asked for there: a script that may read files gives a selection of it no such right.
+- **A notebook** is another thing, with cells and kept output, and an idea of its own.
+
+**First step, if it goes ahead:** *Open REPL* in both editors, and the trial of the paste in Visual Studio Code.

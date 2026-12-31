@@ -1,6 +1,6 @@
 # Session handoff
 
-**2026-12-30 20:45 EST (Eastern Standard Time)**
+**2026-12-30 20:55 EST (Eastern Standard Time)**
 
 ## Summary
 
@@ -315,7 +315,7 @@ real terminal.
 
 Candidates, none started and in no order:
 
-- **Documentation in completion, hover and call help:** being planned with the owner (2026-12-30). Doc comments (`///`), a library's XML file, and the SDK's for .NET.
+- **Documentation in completion, hover and call help:** plan approved 2026-12-30, to be built after 0.3.0 is released. In two slices, the editors and then the REPL ([language design §13](../design/language-design.md#13-repl)).
 - **Quick fixes,** left for later: guesses at typos. For a type name that two of a script's libraries have, the fix takes the first, as the message does.
 - **Going public is done** (2026-12-27): repository, site and packages. All four were installed from nuget.org and used on Windows, the command and the SDK on Linux too. Left of it: the prefix `Reqq.`, which the owner wants reserved (a mail to account@nuget.org).
 - **The next release is 0.3.0, and ready:** not before about 2027-01-04, and the owner starts it (Actions, *Release*, only the first box). When more is merged before, repeat the trial run. The draft of its notes is on the owner's Windows machine only, `artifacts/tmp/notes-0.3.0.md`: after the run, `gh release edit v0.3.0 --notes-file`, then the site. Until 1.0.0 one a week at the most (AGENTS.md, *Git Rules*). For the one after it: raise the version first, in `Directory.Build.props`; the test `Every_place_names_the_same_version` then says where else. A published one (0.1.0, 0.1.1, 0.2.0) can't be replaced. Every published version gets a tag, `vX.Y.Z`, on the commit it was made from, and a GitHub release (decided 2026-12-27); the workflow makes both, since 0.1.1. `reqq` from its files was started on Windows and Linux x64, not on macOS or Arm.
