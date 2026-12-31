@@ -16,7 +16,8 @@ namespace Reqq.Repl;
 /// (<see cref="ReqqSession.Classify"/>), with a shade of the terminal's background behind the groups of a condition
 /// (<see cref="ReqqSession.Groups"/>) where the terminal says what that is, unless the <c>NO_COLOR</c> environment variable is set to anything.
 /// A completion list (<see cref="ReqqSession.Complete"/>) opens as a word is typed (<see cref="CompletesAsYouType"/>), after a dot, on Ctrl+Space, and on Tab after part
-/// of a word; Tab elsewhere indents. A bracket or a quote is closed as it is typed (<see cref="Pairs"/>). A call's <c>(</c> and <c>,</c> open help with its arguments
+/// of a word; in a call whose help is open Tab goes on to the next place (<see cref="Pairs.NextPlace"/>), and on an empty prompt it brings the last entry put right (<see cref="Suggest"/>);
+/// elsewhere it indents. A bracket or a quote is closed as it is typed (<see cref="Pairs"/>). A call's <c>(</c> and <c>,</c> open help with its arguments
 /// (<see cref="ReqqSession.DescribeCall"/>).
 /// </summary>
 /// <remarks>
@@ -37,6 +38,7 @@ public sealed class ReplEditor : IDisposable
 	readonly Prompt prompt;
 	readonly Callbacks callbacks;
 	readonly SettingsFile? settings;
+	readonly bool colors;
 	int disposed;
 
 	/// <summary>Starts an editor for <paramref name="session"/>'s entries.</summary>
@@ -47,7 +49,7 @@ public sealed class ReplEditor : IDisposable
 	public ReplEditor(ReqqSession session, string? historyPath, string promptText = "reqq> ", string? settingsPath = null)
 	{
 		ArgumentNullException.ThrowIfNull(session);
-		var colors = string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NO_COLOR"));
+		colors = string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NO_COLOR"));
 		var console = new AskingConsole();
 		callbacks = new Callbacks(session, colors, console);
 		if (settingsPath is not null)
@@ -114,6 +116,25 @@ public sealed class ReplEditor : IDisposable
 			return e.Message;
 		}
 	}
+
+	/// <summary>
+	/// Lets Tab put <paramref name="entry"/> on the next prompt while it is empty, for the user to run or change; a line above the prompt says so. For a host that knows what an entry
+	/// that did not run lacks, from within the loop's <see cref="ReplLoop.Failed"/>: the <c>reqq</c> command gives the <c>#allow</c>.
+	/// </summary>
+	/// <param name="entry">The whole entry, or meta-command. It is shown as it is, so it must not hold what a stranger wrote.</param>
+	public void Suggest(string entry)
+	{
+		ArgumentException.ThrowIfNullOrWhiteSpace(entry);
+		Suggestions.Add(FirstLine(entry), entry);
+	}
+
+	/// <summary>What Tab puts on the empty prompt. The loop clears it before each entry.</summary>
+	internal Suggestions Suggestions => callbacks.Suggestions;
+
+	/// <summary><paramref name="text"/> in the color of a comment, for a line that is no error; as it is under <c>NO_COLOR</c>.</summary>
+	internal string Dim(string text) => colors ? $"\e[90m{text}\e[39m" : text;
+
+	internal static string FirstLine(string entry) => entry.IndexOf('\n') is var end and >= 0 ? entry[..end].TrimEnd() + " …" : entry;
 
 	/// <summary>The next entry: <c>""</c> when the user cleared it with Ctrl+C, null when the input ended.</summary>
 	public string? ReadEntry()
@@ -240,9 +261,20 @@ public sealed class ReplEditor : IDisposable
 		/// <summary>The entry before the key that is being handled, for Backspace: what it took is not in the text any more.</summary>
 		(string Text, int Caret) before = ("", 0);
 
+		/// <summary>What Tab makes of the entry in place of the blanks PrettyPrompt puts in, for <see cref="FormatInput"/>, which comes after them; null for the blanks.</summary>
+		(string Text, int Caret)? tabbed;
+
+		/// <summary>As the editor's.</summary>
+		public Suggestions Suggestions { get; } = new();
 		/// <summary>Closes a bracket or a quote that was typed, types over the closing one, and takes the closing one of an empty pair with the other. Nothing of a paste.</summary>
 		protected override Task<(string Text, int Caret)> FormatInput(string text, int caret, KeyPress keyPress, CancellationToken cancellationToken)
 		{
+			if (tabbed is { } instead)
+			{
+				tabbed = null;
+				return Task.FromResult(instead);
+			}
+
 			if (IsCommand(text))
 				return Task.FromResult((text, caret));
 			var key = keyPress.ConsoleKeyInfo;
@@ -257,13 +289,16 @@ public sealed class ReplEditor : IDisposable
 		/// <summary>
 		/// Enter on an entry that is not whole adds a line, as Shift+Enter does, and so does one in the empty brackets of a list. Tab after part of a word that something
 		/// can complete opens the completion list, as Ctrl+Space does; elsewhere, in a string, a comment or a number
-		/// included, it indents. While the list is open Tab picks the item, and PrettyPrompt doesn't ask here. Enter does if the user moved in the list, or had to
+		/// included, it indents, but for an empty prompt with something to suggest, and a call whose help is open. While the list is open Tab picks the item, and PrettyPrompt doesn't ask here. Enter does if the user moved in the list, or had to
 		/// ask for it; a list that opened by itself doesn't change what Enter means.
 		/// </summary>
 		protected override Task<KeyPress> TransformKeyPressAsync(string text, int caret, KeyPress keyPress, CancellationToken cancellationToken)
 		{
 			before = (text, caret);
 			seen = before;
+			tabbed = null;
+			var isTab = !CompletionOpen && keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Tab, Modifiers: 0 } && keyPress.PastedText is null;
+			var isHelpOpen = Help.IsOpen;
 			Menu.BeforeKey(text, caret);
 			// The open list has these keys before the help does.
 			Help.BeforeKey(CompletionOpen ? 0 : keyPress.ConsoleKeyInfo switch
@@ -287,6 +322,12 @@ public sealed class ReplEditor : IDisposable
 					return Task.FromResult(new KeyPress(new ConsoleKeyInfo('\t', ConsoleKey.Tab, shift: false, alt: false, control: false), null));
 			}
 
+			if (isTab && Suggestions.Next(text) is { } suggested)
+			{
+				tabbed = (suggested, suggested.Length);
+				return Task.FromResult(keyPress);
+			}
+
 			if (IsCommand(text))
 				return Task.FromResult(keyPress);
 
@@ -294,10 +335,12 @@ public sealed class ReplEditor : IDisposable
 			if (keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Enter, Modifiers: 0 }
 				&& Guarded(() => pairs.IsInEmptyList(text, caret) || !session.IsComplete(text), false))
 				keyPress = new(new ConsoleKeyInfo('\r', ConsoleKey.Enter, shift: true, alt: false, control: false), null);
-			else if (keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Tab, Modifiers: 0 } && ReqqSession.WordStart(text, caret) < caret
-				// Complete binds, but only on Tab; it says where nothing is to be completed better than a look at the text.
-				&& Guarded(() => Menu.Items(text, caret).Count > 0, false))
+			else if (isTab && ReqqSession.WordStart(text, caret) < caret
+				// Complete binds, but only on Tab; it says where nothing is to be completed better than a look at the text. In a call a whole word is done with.
+				&& Guarded(() => isHelpOpen ? Menu.Helps(text, caret) : Menu.Items(text, caret).Count > 0, false))
 				keyPress = new(new ConsoleKeyInfo(' ', ConsoleKey.Spacebar, shift: false, alt: false, control: true), null);
+			else if (isTab && isHelpOpen && Guarded(() => pairs.NextPlace(text, caret), null) is { } next)
+				tabbed = (text, next);
 			return Task.FromResult(keyPress);
 		}
 

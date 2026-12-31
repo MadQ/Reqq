@@ -87,6 +87,32 @@ public class PairsTests
 	public async Task Elsewhere_only_what_is_typed_goes_in(string entry, string keys, string expected) =>
 		await Assert.That(Type(entry, keys)).IsEqualTo(expected);
 
+	/// <summary>
+	/// Tab in a call whose help is open goes to the next place: from in a string to after its quote, even over blanks and brackets in it; from in an argument to its end; from there past
+	/// the comma and its blanks, or the closing bracket, whichever call's that is. With nothing after the caret it stays, rather than put blanks in the call. At the start of a line, where
+	/// arguments go below each other, and in a comment it is not asked to go anywhere, and Tab indents.
+	/// </summary>
+	[Test]
+	[Arguments("File.AppendText(@\"foo    |\")", "File.AppendText(@\"foo    \"|)")]
+	[Arguments("File.AppendText(@\"foo\"|)", "File.AppendText(@\"foo\")|")]
+	[Arguments("say f(\"a|, (b\", 2)", "say f(\"a, (b\"|, 2)")]
+	[Arguments("say f(\"a\"|, 2)", "say f(\"a\", |2)")]
+	[Arguments("say f(to|tal * g(1, 2) , 2)", "say f(total * g(1, 2)| , 2)")]
+	[Arguments("say f(g(1|), 2)", "say f(g(1)|, 2)")]
+	[Arguments("say f(| \"a, b\", 2)", "say f( \"a, b\"|, 2)")]
+	[Arguments("say f(\"a\\\"b|c\\\"\")", "say f(\"a\\\"bc\\\"\"|)")]
+	[Arguments("say f($\"{x|}\")", "say f($\"{x}|\")")]
+	[Arguments("say f(1|", "say f(1|")]
+	[Arguments("say f(\"a|", "say f(\"a|")]
+	[Arguments("say f(1,|\n\t2)", "say f(1,\n\t2|)")]
+	[Arguments("say f(1,\n|2)", null)]
+	[Arguments("say f(1, -- a |\n\t2)", null)]
+	public async Task Tab_in_a_call_goes_to_the_next_place(string entry, string? expected)
+	{
+		var caret = entry.IndexOf('|');
+		var text = entry.Remove(caret, 1);
+		await Assert.That(pairs.NextPlace(text, caret) is { } next ? text.Insert(next, "|") : null).IsEqualTo(expected);
+	}
 	/// <summary>Enter in the empty brackets of a list adds a line, for a list written over several, though <c>[]</c> is a whole entry. As text in a string they are no list, and Enter runs the entry.</summary>
 	[Test]
 	[Arguments("x = [|]", true)]
