@@ -30,8 +30,10 @@ public class TieringTests
 	/// interpreted, which its error shows: a run moves at its calls (slice 2), and the script makes none, and at a loop's
 	/// pass (slice 3), which gives the rest of that loop alone to compiled code, so the division after it is interpreted
 	/// however the loop ran. The compile runs on another thread, so the
-	/// later runs are repeated until one is compiled, for up to 10 seconds, far more than a compile of this script takes
-	/// (about a millisecond): a run that never moves fails. Without the heat, or with a compile that never reaches the
+	/// later runs are repeated until one is compiled, for up to a minute: a run that never moves fails. The first compile of a
+	/// process takes some 200 ms, as the compiler itself is compiled then, and on a processor shared with many threads the wait was
+	/// measured at 16 seconds, with every compile successful (#46, where 10 seconds were too few once). Waiting longer costs a
+	/// passing test nothing. Without the heat, or with a compile that fails or never reaches the
 	/// cache, every run stays interpreted and the test fails at its timeout.
 	/// </remarks>
 	[Test]
@@ -42,7 +44,7 @@ public class TieringTests
 		var first = Throws(engine);
 		await Assert.That(Compiled(first)).IsFalse().Because("the run that got hot finishes on the interpreter");
 
-		var deadline = DateTime.UtcNow.AddSeconds(10);
+		var deadline = DateTime.UtcNow.AddMinutes(1);
 		var later = Throws(engine);
 		while (!Compiled(later) && DateTime.UtcNow < deadline)
 		{
