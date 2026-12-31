@@ -811,11 +811,15 @@ The REPL is there, in `reqq`. What an editor adds is the way from the script to 
 	are. To be tried: whether PrettyPrompt draws well in that terminal, and which keys the editor keeps for itself, Ctrl+Space being one to look at.
 - **The useful part is *Run Selection in REPL*:** the lines that are marked, or the clause at the caret, go to the open REPL, as Python's and PowerShell's extensions do. Text sent to a terminal arrives as
 	typed keys, so closing brackets, completion and Enter in the middle of a block would all act on it. Sent as a paste it is one entry, if PrettyPrompt takes a bracketed paste: to be tried first, as everything hangs on it.
-- **Visual Studio: a console window** to start with, as *Run Script* has, since an extension has no documented way to run something in the terminal pane ([Visual Studio](visual-studio.md)). Sending a selection to it
-	needs another way in. A tool window like *C# Interactive* would be a second REPL to write and to keep up: not before someone misses it.
-- **A way in that is no keyboard** would serve both: `reqq` listens on a pipe that the extension names, and an entry that comes there is shown and run as if typed. It must be the user's own editor and
-	nobody else's, as an entry can do whatever the REPL was allowed.
+- **Visual Studio: a tool window like *C# Interactive*, but better** (the owner's wish, 2026-12-30), built on Visual Studio's own editor.
+	- *That window is a component of its own,* [Interactive Window](https://github.com/dotnet/interactive-window) (MIT), which Visual Studio brings along. It has the prompt, the history, the read-only output and the input of a
+		running entry, all in a real editor. A language gives it an `IInteractiveEvaluator`: is this text complete, run it, stop it, start anew.
+	- *What the component leaves to be done:* it colors nothing in the output but errors, and keeps the history in memory only. It can show any WPF element among the output, so a table or a picture is possible.
+	- *The session runs in a `reqq` of its own,* which the window talks to. An endless loop or a crash is then never Visual Studio's, and *Reset* is a new process. It takes a mode of `reqq` that is to be made: a `ReqqSession` over
+		standard input and output, with completion, call help, colors and fixes, which that class has.
+	- *To be tried first:* completion and call help of ours in the window's editor. The language server's client may well not work there, as the text is no file, and the server doesn't know the session's variables anyway.
+	- *Rejected:* a console window, as *Run Script* has. It would be the REPL of the terminal, only further from the script.
 - **Which folder, and which grants?** The script's folder, so that its `requires` work. The grants are the REPL's own, asked for there: a script that may read files gives a selection of it no such right.
 - **A notebook** is another thing, with cells and kept output, and an idea of its own.
 
-**First step, if it goes ahead:** *Open REPL* in both editors, and the trial of the paste in Visual Studio Code.
+**First step, if it goes ahead:** the trial of the window in Visual Studio; in Visual Studio Code *Open REPL*, and the trial of the paste.
