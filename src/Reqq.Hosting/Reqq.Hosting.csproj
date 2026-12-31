@@ -9,6 +9,7 @@
 		<IsPackable>true</IsPackable>
 		<PackageId>Reqq.Hosting</PackageId>
 		<Description>Runs Reqq scripts in a .NET program: the engine, with a sandbox that you open as far as you like. Reqq is a scripting language inspired by Rexx and ARexx.</Description>
+		<PackageTags>$(PackageTags);embedded;embeddable;scripting-engine;sandbox</PackageTags>
 		<!--
 			One package with all of Reqq's assemblies, as only this one's API is for others (language design § 14). So it names no
 			other package as needed. One that any of them needs some day must be named: then this goes.
