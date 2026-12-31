@@ -3068,6 +3068,13 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 		empty pair takes both. Nothing is remembered: what is a pair is read from the text, so an entry from the history works too, and a `)` that would leave another bracket
 		open is put in. Typing both gives what it always did. Enter runs an entry whose closing bracket is still to the right of the caret, and adds a line inside `[|]` or a block.
 		In the REPL a typed `(` picks the marked method or procedure; an editor would put a second bracket in.
+	- *Tab goes on in a call, since 2026-12-30,* while its help is open: to the end of the string or the argument, then past the comma or the closing bracket. Blanks were what it gave before, in the string
+		too, and nobody wants those there. It still completes part of a word first, and still indents at the start of a line. With the help closed by Esc it indents.
+	- *Tab on the empty prompt puts the last entry right, since 2026-12-30,* with the fixes the editors have (`ScriptDiagnostic.Fixes`), and a line under the error says which. Tab again brings the next one.
+		- *Only for an entry that did not run.* One with a warning has run, and would run twice.
+		- *A type that is not granted needs `#allow`,* as a `use` is no grant in a session. Tab brings that line, and the entry again once it is granted. The user still says yes, with Enter.
+			Not for a library or a package, whose code can do anything: its `#allow` is typed.
+		- *Nothing runs by itself,* and nothing is added to the history but what the user ran.
 	- *`{` brings the `$`, since 2026-12-28:* typed in a string that is still empty, `"|"` becomes `$"{|}"`, in the REPL and in the editors (`textDocument/onTypeFormatting`).
 		With anything in the string already it is text, which can have a brace of its own, and a `$` would break that.
 	- *An unfinished entry is closed before it is bound:* its open brackets and blocks would take in the session's procedures, which are bound below it, and hide them.
@@ -3990,3 +3997,4 @@ Open questions elsewhere:
 	`#dijkstra on` is short for `#warn on RQ0666`, so in the REPL it now holds for the entries after it too.
 - 2026-12-29: §3, a fix: a `//` comment may follow a directive, as `--` and `/*` could.
 - 2026-12-30: §13: quick fixes in the editors, for what can be put right without a guess, to add a missing `use` or `requires package`, and to turn a warning off (`ScriptDiagnostic.Fixes`).
+- 2026-12-30: §13, *REPL*: Tab on the empty prompt brings the last entry back put right, or the `#allow` it needs; in a call whose help is open Tab goes on to the next place.

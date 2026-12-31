@@ -46,6 +46,10 @@ At a console, an entry is edited whole, in as many lines as it takes:
 - **What a call takes** is shown below it from its `(` on: the procedure or the method, with the parameter underlined that the caret is at.
 	Of several overloads you see the one your arguments fit best. **Up** and **Down** go to the others, and the one you go to stays while you type on in the call.
 	**Esc** closes the help, and gives you Up and Down back for the history; the next `(` or `,` opens it again.
+	**Tab** goes on to the next place in the call: to the end of the string or the argument the caret is in, then past the comma or the bracket after it.
+- **An error that can be put right** says so in a line under it, such as `Tab: Change '==' to '='`. **Tab** on the empty prompt then brings the entry back with that change, for you to run with Enter
+	or to go on typing in. If there are several ways, Tab again brings the next. For a type that is not granted it brings the [`#allow`](#meta-commands), and after that your entry again.
+	An entry that has run, with a warning only or with an error on its way, is not offered again, as it would do everything twice.
 - **Brackets and quotes** close themselves: `(` gives `()` with the caret in between, and typing the closing one goes over it. **Backspace** in an empty
 	pair takes both. Enter runs the entry from inside the brackets too; for a call over several lines, use Shift+Enter.
 	`{` in a string that is still empty puts the `$` before it, so `"{` becomes `$"{}"`. For a string that starts with a brace of its own, undo that

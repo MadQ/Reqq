@@ -996,8 +996,8 @@ static class Command
 		Func<string, CancellationToken, int?> command = (line, cancellationToken) => shell ? ShellEnvironment.RunLine(line, cancellationToken).GetAwaiter().GetResult() : null;
 		Action<bool> register = on => Register(on);
 		string? types = null;
-		Action<IReadOnlyList<Type>, IReadOnlyList<string>> hint = (missing, namespaces) =>
-			types = $"reqq: to grant what the entry needs, type #allow {string.Join(" ", AllowNames(missing, namespaces))}";
+		ReplEditor? suggests = null;
+		Action<IReadOnlyList<Type>, IReadOnlyList<string>> hint = (missing, namespaces) => types = $"#allow {string.Join(" ", AllowNames(missing, namespaces))}";
 		Action<string> failed = errors =>
 		{
 			// The library first: a name may be one of its, and the .NET type of that name a wrong guess. Told by the errors, as an entry
@@ -1013,7 +1013,11 @@ static class Command
 				Console.Error.WriteLine($"reqq: if you trust that, type #allow {string.Join(" ", packages.MissingNames)} and then the entry again");
 			}
 			else if (types is not null)
-				Console.Error.WriteLine(types);
+			{
+				Console.Error.WriteLine($"reqq: to grant what the entry needs, type {types}");
+				// Not a library or a package, whose code can do anything: that much is typed.
+				suggests?.Suggest(types);
+			}
 			types = null;
 			libraries.Clear();
 			packages.Clear();
@@ -1033,6 +1037,7 @@ static class Command
 		else
 		{
 			using var editor = new ReplEditor(session, StatePath("history"), settingsPath: StatePath("settings"));
+			suggests = editor;
 			loop = new ReplLoop(session, editor, Console.Error) { Links = !Console.IsErrorRedirected, Allow = allow, Address = address, Folder = folder, ChangeFolder = changeFolder, Shell = command, Register = register, MissingGrants = hint, Failed = failed };
 
 			// Added after the editor's handler (see ReplEditor), so this one decides. Ending reqq gives the
