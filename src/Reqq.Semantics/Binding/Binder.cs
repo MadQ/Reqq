@@ -26,6 +26,13 @@ namespace Reqq.Semantics.Binding;
 public static class Binder
 {
 	/// <summary>
+	/// Whether several of .NET's namespaces have a type of the name of <paramref name="type"/>, a full metadata name: a script that wrote only <c>Timer</c> may have meant either.
+	/// For an editor's fix. The first call reads the names in all of .NET's assemblies.
+	/// </summary>
+	public static bool IsNameOfSeveral(string type) =>
+		type.LastIndexOf('.') is var dot and > 0 && LoadableTypes.IsElsewhere(type[..dot], type[(dot + 1)..]);
+
+	/// <summary>
 	/// Binds <paramref name="tree"/>, with the .NET types of <paramref name="types"/> in scope
 	/// (<see cref="TypeScope.SafeCore"/> when it is <see langword="null"/>). Binds even when the tree
 	/// has errors, so one pass reports as much as it can. <paramref name="trace"/> makes the program able to trace, or

@@ -1,4 +1,5 @@
 using System.Text;
+using Reqq.Semantics.Binding;
 using Reqq.Syntax.Diagnostics;
 using Reqq.Syntax.Lexing;
 using Reqq.Syntax.Parsing;
@@ -35,7 +36,9 @@ sealed partial class ScriptFixes
 
 	/// <summary>The <c>use</c> that <paramref name="diagnostic"/> asks for; null when it asks for none, or no <c>use</c> would do.</summary>
 	string? UsedBy(Diagnostic diagnostic) =>
-		diagnostic.Code == DiagnosticCode.LibraryTypeNotUsed || diagnostic is { Code: DiagnosticCode.TypeNotGranted, Argument2: null } && !LacksLibrary ? UseOf(diagnostic.Argument!) : null;
+		diagnostic.Code == DiagnosticCode.LibraryTypeNotUsed
+			|| diagnostic.Code == DiagnosticCode.TypeNotGranted && !LacksLibrary && (diagnostic.Argument2 is null || diagnostic.Argument2 is { Length: > 0 } byName && !Binder.IsNameOfSeveral(byName))
+			? UseOf(diagnostic.Argument!) : null;
 
 	/// <summary>Whether a library or a package of the script's is not there. A name may be of a type in it then, where the binder could only find one of .NET's own.</summary>
 	bool LacksLibrary => diagnostics.Any(d => d.Code is DiagnosticCode.NoLibraryResolver or DiagnosticCode.LibraryNotFound or DiagnosticCode.LibraryRefused
