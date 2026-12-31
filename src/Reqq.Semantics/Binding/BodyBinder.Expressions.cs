@@ -474,7 +474,8 @@ sealed partial class BodyBinder
 
 		if (op is BinaryOperator.Equal or BinaryOperator.NotEqual && (left.Type.Kind == TypeKind.Null || right.Type.Kind == TypeKind.Null))
 		{
-			Report(DiagnosticCode.EqualsNull, node, Operators.Spelling(op));
+			var tested = left.Type.Kind == TypeKind.Null ? right.Type : left.Type;
+			Report(DiagnosticCode.EqualsNull, node, Operators.Spelling(op), tested.CanBeNull ? null : "never null");
 			return new BoundError(node);
 		}
 

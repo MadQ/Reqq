@@ -51,6 +51,9 @@ takes the full path in the setting `reqq.path`.
 - **Rename Symbol** (F2) gives any of them another name, wherever it is named, in the other scripts of the open folder too. Every script it would change is compiled first: with a new
 	error, or a word that would mean something else, nothing changes and the editor shows why. A module's procedures and constants can only be renamed with a folder open
 	that the module is in, as other scripts may use them. Scripts in `bin`, `obj`, `.git`, `node_modules` and linked folders are left out.
+- **A light bulb** at some errors and warnings has a change that puts them right: `otherwise` becomes `default`, a method gets its `()`, `x = null` becomes `x is null`. Click it, or press Ctrl+.
+	at the mistake. If the file has several of a kind, one more choice changes all of them. A warning can be turned off there too, with `#warn off` and `#warn on` around the place. Only what is
+	certain is offered, so a misspelled name has no light bulb.
 - **The outline** and *Go to Symbol in Editor* (Ctrl+Shift+O) list the procedures and constants.
 - **An error's ID** links to its page.
 - **An error in a module** shows at the `requires` that loads it, too. A module you have open counts as you see it, saved or not.
@@ -67,7 +70,7 @@ takes the full path in the setting `reqq.path`.
 ## Visual Studio
 
 `visualstudio/` is an extension for Visual Studio 2026. It shows a script's errors as you type, completes names, says what a name is under the mouse, goes
-to definitions (F12), finds references (Shift+F12), renames (Ctrl+R, Ctrl+R), and gives the words the colors they have in C#. It also closes brackets and quotes, comments lines out, and indents.
+to definitions (F12), finds references (Shift+F12), renames (Ctrl+R, Ctrl+R), offers fixes with a light bulb (Ctrl+.), and gives the words the colors they have in C#. It also closes brackets and quotes, comments lines out, and indents.
 
 Tab and Enter pick a name from the menu, and a method comes with its brackets. After a dot, a blank picks it too, and `(` picks anything that can be called. *Tools > Options > Languages > Reqq* has the tabs, the line numbers and the closing
 brackets, and *Auto list members* and *Parameter information*: turn those off, and the menus open only with Ctrl+Space and Ctrl+Shift+Space.

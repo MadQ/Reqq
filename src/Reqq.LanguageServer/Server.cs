@@ -123,6 +123,9 @@ public sealed partial class Server
 		/// <summary>What the pieces of its text are, by its last check; null when that failed.</summary>
 		public IReadOnlyList<ScriptTextSpan>? Pieces;
 
+		/// <summary>What its last check found wrong in it, not in its modules; none when that failed.</summary>
+		public IReadOnlyList<ScriptDiagnostic> Problems = [];
+
 		/// <summary>The paths of the modules its last check loaded.</summary>
 		public readonly HashSet<string> Modules = new(FileUris.Paths);
 
@@ -302,6 +305,11 @@ public sealed partial class Server
 				var about = About(parameters, (document, text, at) => Rename(document, text, at, newName), renames ? Edits : (found, _) => Range(found.Place!));
 				asked.Add((id.DeepClone(), Text(parameters["textDocument"]?["uri"]), about));
 			}
+			else if (method == "textDocument/codeAction")
+			{
+				var uri = Text(parameters["textDocument"]?["uri"]) ?? "";
+				asked.Add((id.DeepClone(), uri, () => Fixes(uri, parameters)));
+			}
 			else if (method == "textDocument/documentSymbol")
 			{
 				var text = documents.GetValueOrDefault(Text(parameters["textDocument"]?["uri"]) ?? "")?.Text;
@@ -387,6 +395,7 @@ public sealed partial class Server
 				["referencesProvider"] = true,
 				["documentHighlightProvider"] = true,
 				["renameProvider"] = asksFirst ? new JsonObject { ["prepareProvider"] = true } : true,
+				["codeActionProvider"] = new JsonObject { ["codeActionKinds"] = new JsonArray("quickfix") },
 				["documentSymbolProvider"] = true,
 				["workspace"] = new JsonObject { ["workspaceFolders"] = new JsonObject { ["supported"] = true, ["changeNotifications"] = true } },
 			},
@@ -531,6 +540,7 @@ public sealed partial class Server
 		document.Files.Clear();
 		var before = document.Pieces;
 		document.Pieces = null;
+		document.Problems = [];
 		current = document;
 		try
 		{
@@ -543,10 +553,8 @@ public sealed partial class Server
 			}
 
 			var found = check.Diagnostics;
-			var published = new JsonArray();
-			foreach (var diagnostic in found)
-				if (IsOwn(diagnostic))
-					published.Add(Diagnostic(diagnostic, Range(diagnostic.Line, diagnostic.Column, diagnostic.EndLine, diagnostic.EndColumn), diagnostic.Message + Advice(diagnostic) + Advice(diagnostic, document)));
+			document.Problems = [.. found.Where(IsOwn)];
+			var published = new JsonArray([.. document.Problems.Select(diagnostic => Shown(diagnostic, document))]);
 			foreach (var module in found.Where(d => !IsOwn(d)).GroupBy(d => d.Path, FileUris.Paths))
 				published.Add(InModule(document, [.. module]));
 			Publish(document, published);
@@ -580,6 +588,47 @@ public sealed partial class Server
 		if (document.Changed)
 			Check(document);
 		return document.Pieces is { } pieces ? new JsonObject { ["data"] = SemanticTokens.Of(document.Text, pieces) } : null;
+	}
+
+	/// <summary>
+	/// The quick fixes for what is wrong in a request's range (<see cref="ScriptDiagnostic.Fixes"/>), as an answer; null without its document. A fix for all of a file is there once,
+	/// though each of its problems has it.
+	/// </summary>
+	JsonArray? Fixes(string uri, JsonObject parameters)
+	{
+		if (!documents.TryGetValue(uri, out var document) || parameters["range"] is not { } range)
+			return null;
+		// An editor that asks for one kind only, to organize a file's imports as it is saved, say, wants no fixes. '' is every kind.
+		if (parameters["context"]?["only"] is JsonArray only && !only.Any(kind => Text(kind) is "" or "quickfix"))
+			return [];
+		if (document.Changed)
+			Check(document);
+		var start = Place(range["start"]!);
+		var end = Place(range["end"]!);
+		var actions = new JsonArray();
+		var titles = new HashSet<(string, string)>();
+		foreach (var problem in document.Problems.Where(p => (p.Line, p.Column).CompareTo(end) <= 0 && (p.EndLine, p.EndColumn).CompareTo(start) >= 0))
+			foreach (var (index, fix) in problem.Fixes.Index())
+			{
+				var edits = new JsonArray([.. fix.Edits.Select(edit => new JsonObject { ["range"] = Range(edit.Place), ["newText"] = edit.NewText })]);
+				if (!titles.Add((fix.Title, edits.ToJsonString())))
+					continue;
+				var action = new JsonObject
+				{
+					["title"] = fix.Title,
+					["kind"] = "quickfix",
+					["diagnostics"] = new JsonArray(Shown(problem, document)),
+					["edit"] = new JsonObject { ["changes"] = new JsonObject { [document.Uri] = edits } },
+				};
+				// What an editor's 'fix this' does without a menu: never to hide a warning.
+				if (index == 0 && !fix.Title.StartsWith("Turn ", StringComparison.Ordinal))
+					action["isPreferred"] = true;
+				actions.Add(action);
+			}
+
+		return actions;
+
+		static (int, int) Place(JsonNode place) => (place["line"]!.GetValue<int>() + 1, place["character"]!.GetValue<int>() + 1);
 	}
 
 	/// <summary>
@@ -925,6 +974,9 @@ public sealed partial class Server
 			: "";
 	}
 
+	/// <summary>A problem of <paramref name="document"/>'s own, as its editor gets it.</summary>
+	JsonObject Shown(ScriptDiagnostic diagnostic, Document document) =>
+		Diagnostic(diagnostic, Range(diagnostic.Line, diagnostic.Column, diagnostic.EndLine, diagnostic.EndColumn), diagnostic.Message + Advice(diagnostic) + Advice(diagnostic, document));
 	/// <summary>What is wrong in a module, one line for all of it: at the <c>requires</c> of <paramref name="document"/>, which cannot run for it.</summary>
 	JsonObject InModule(Document document, ScriptDiagnostic[] found)
 	{
