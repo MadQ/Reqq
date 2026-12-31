@@ -52,7 +52,7 @@ takes the full path in the setting `reqq.path`.
 	error, or a word that would mean something else, nothing changes and the editor shows why. A module's procedures and constants can only be renamed with a folder open
 	that the module is in, as other scripts may use them. Scripts in `bin`, `obj`, `.git`, `node_modules` and linked folders are left out.
 - **A light bulb** at some errors and warnings has a change that puts them right: `otherwise` becomes `default`, a method gets its `()`, `x = null` becomes `x is null`. Click it, or press Ctrl+.
-	at the mistake. If the file has several of a kind, one more choice changes all of them. A warning can be turned off there too, with `#warn off` and `#warn on` around the place. Only what is
+	at the mistake. If the file has several of a kind, one more choice changes all of them. A type that isn't granted gets its `use` at the top, and a package that isn't fetched can be fetched from there. A warning can be turned off there too, with `#warn off` and `#warn on` around the place. Only what is
 	certain is offered, so a misspelled name has no light bulb.
 - **The outline** and *Go to Symbol in Editor* (Ctrl+Shift+O) list the procedures and constants.
 - **An error's ID** links to its page.
@@ -60,7 +60,7 @@ takes the full path in the setting `reqq.path`.
 - **A [library](../docs/language/libraries.md)** a script requires is read, not run: its types are known without a question. Build it again and the
 	script is checked against the new one.
 - **A [package](../docs/language/packages.md#in-an-editor)** a script requires is known once it was fetched. Until then it is an error: run the script, or choose *Reqq: Fetch Packages* from the menu of
-	the right mouse button or the command palette, which gets the packages in a terminal and runs nothing of them. The error goes away by itself.
+	the right mouse button or the command palette, which gets the packages in a terminal and runs nothing of them. The error goes away by itself. The light bulb at the error does the same.
 - **In a [project](../docs/language/projects.md#in-an-editor)** (`.rqproj`), a script has the project's packages and C# projects too, once `dotnet build` has built it.
 - **In a folder you don't trust**, or without a `reqq`, there are colors, but no errors, no completion, nothing under the mouse, and no script runs. *Output > Reqq* says why.
 - **After you replace `reqq`** with a newer one, use *Reqq: Restart Language Server* from the command palette. *Reqq: Stop Language Server* lets go of a

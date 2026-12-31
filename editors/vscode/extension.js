@@ -72,6 +72,8 @@ async function restart() {
 		{
 			documentSelector: [{ language: 'reqq', scheme: 'file' }, { language: 'reqq', scheme: 'untitled' }],
 			outputChannel: log,
+			// So that a quick fix may name 'reqq.fetchPackages'. An older reqq takes no notice.
+			initializationOptions: { fetchPackages: 'command' },
 			// A module or a library that another program changed.
 			synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher('**/*.{reqq,dll}') },
 		});

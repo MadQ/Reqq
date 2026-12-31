@@ -41,6 +41,9 @@ public sealed partial class Server
 	const int ContentModified = -32801;
 	const int RequestFailed = -32803;
 
+	/// <summary>The extensions' command that fetches the packages of the script in the editor.</summary>
+	const string FetchCommand = "reqq.fetchPackages";
+
 	/// <summary>What a script in no project is checked with, and what one in a project is (<see cref="EngineFor"/>).</summary>
 	readonly ReqqEngine engine, projects;
 	readonly string version;
@@ -48,7 +51,7 @@ public sealed partial class Server
 	readonly ModuleResolver? files;
 	readonly Dictionary<string, Document> documents = new(StringComparer.Ordinal);
 	readonly OpenFolders folders = new();
-	bool initialized, shutDown, linksCodes, relates, recolors, plainHover, hasStatusBar, takesSnippets, picksByBlank;
+	bool initialized, shutDown, linksCodes, relates, recolors, plainHover, hasStatusBar, takesSnippets, picksByBlank, fetches, fetchesByMessage;
 
 	/// <summary>The requests not answered yet, in order. <c>ColorsOf</c> is the document whose text the answer is only good for: one whose colors are asked for, or a name of which is to change; null for one that a change of the document leaves as it was.</summary>
 	readonly List<(JsonNode Id, string? ColorsOf, Func<JsonNode?> Answer)> asked = [];
@@ -310,6 +313,11 @@ public sealed partial class Server
 				var uri = Text(parameters["textDocument"]?["uri"]) ?? "";
 				asked.Add((id.DeepClone(), uri, () => Fixes(uri, parameters)));
 			}
+			else if (method == "workspace/executeCommand" && fetchesByMessage && Text(parameters["command"]) == FetchCommand)
+			{
+				Notify("reqq/fetchPackages", []);
+				Answer(id, null);
+			}
 			else if (method == "textDocument/documentSymbol")
 			{
 				var text = documents.GetValueOrDefault(Text(parameters["textDocument"]?["uri"]) ?? "")?.Text;
@@ -379,7 +387,11 @@ public sealed partial class Server
 		linksCodes = inVisualStudio || publishes?["codeDescriptionSupport"]?.GetValue<bool>() == true;
 		// It doesn't show the error a request is refused with, either, so the extension puts the reason in the status bar. Others show the error.
 		hasStatusBar = Text((parameters["initializationOptions"] as JsonObject)?["statusBar"]) == "true";
-		return new()
+		// The extensions have the command 'Fetch Packages', which a quick fix can name. Visual Studio brings a fix's command to the server, whatever it is, so the server has to tell the extension.
+		var fetching = Text((parameters["initializationOptions"] as JsonObject)?["fetchPackages"]);
+		fetchesByMessage = fetching == "message";
+		fetches = fetchesByMessage || fetching == "command";
+		var answer = new JsonObject
 		{
 			["capabilities"] = new JsonObject
 			{
@@ -401,6 +413,10 @@ public sealed partial class Server
 			},
 			["serverInfo"] = new JsonObject { ["name"] = "reqq", ["version"] = version },
 		};
+		// Not to Visual Studio Code: it would make a command of that name, which its extension has made.
+		if (fetchesByMessage)
+			answer["capabilities"]!["executeCommandProvider"] = new JsonObject { ["commands"] = new JsonArray(FetchCommand) };
+		return answer;
 	}
 
 	void Notified(string method, JsonObject parameters)
@@ -463,6 +479,7 @@ public sealed partial class Server
 					document.Changed = document.AffectedByOther = true;
 	}
 
+	const string NotFetched = "the script's packages are not fetched yet: run it, or choose 'Fetch Packages' in the editor";
 	/// <summary>The engine's resolver of packages: those of the project of the document that is looked at, or else what was fetched for the script. It fetches none, as nobody can be asked here.</summary>
 	ScriptPackages PackagesOf(IReadOnlyList<RequiredPackage> packages)
 	{
@@ -478,7 +495,7 @@ public sealed partial class Server
 				return found.Problems.Count > 0 ? found : document.Packages.Load(found);
 		}
 
-		return new(packages.Select(package => PackageProblem.NotFound(package.Id, "the script's packages are not fetched yet: run it, or choose 'Fetch Packages' in the editor")));
+		return new(packages.Select(package => PackageProblem.NotFound(package.Id, NotFetched)));
 	}
 
 	/// <summary>The engine's resolver: the module on disk, with the editor's text when it is open there.</summary>
@@ -608,6 +625,18 @@ public sealed partial class Server
 		var actions = new JsonArray();
 		var titles = new HashSet<(string, string)>();
 		foreach (var problem in document.Problems.Where(p => (p.Line, p.Column).CompareTo(end) <= 0 && (p.EndLine, p.EndColumn).CompareTo(start) >= 0))
+		{
+			// One command for all of the script's packages, which the editor runs for the script it shows.
+			if (fetches && problem.Id == "RQ0057" && problem.Message.Contains(NotFetched, StringComparison.Ordinal) && titles.Add((FetchCommand, "")))
+				actions.Add(new JsonObject
+				{
+					["title"] = "Fetch the script's packages",
+					["kind"] = "quickfix",
+					["diagnostics"] = new JsonArray(Shown(problem, document)),
+					["command"] = new JsonObject { ["title"] = "Fetch Packages", ["command"] = FetchCommand },
+					["isPreferred"] = true,
+				});
+
 			foreach (var (index, fix) in problem.Fixes.Index())
 			{
 				var edits = new JsonArray([.. fix.Edits.Select(edit => new JsonObject { ["range"] = Range(edit.Place), ["newText"] = edit.NewText })]);
@@ -625,6 +654,7 @@ public sealed partial class Server
 					action["isPreferred"] = true;
 				actions.Add(action);
 			}
+		}
 
 		return actions;
 

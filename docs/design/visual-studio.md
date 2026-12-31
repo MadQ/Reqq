@@ -63,7 +63,8 @@ What to expect to differ from Code:
 - **A refused rename.** Visual Studio doesn't show the error [tried], and shows the protocol's `window/showMessage` in a bar over the editor, which has to be closed [tried].
 	So the server sends the reason in a message of its own, `reqq/status`, and the extension puts it in the status bar (`StatusMessages.cs`). It asks for that with the option
 	`statusBar`, so an extension that doesn't know the message never gets it.
-- **Quick fixes.** Visual Studio asks for them for the whole line of the caret, shows the server's titles in the light bulb and makes the change that is picked [tried]. Nothing of ours is needed.
+- **Quick fixes.** Visual Studio asks for them for the whole line of the caret, shows the server's titles in the light bulb and makes the change that is picked [tried]. Nothing of ours is needed
+	for those. The command of a fix comes to the server as `workspace/executeCommand` [tried], so for *Fetch Packages* the server sends the extension `reqq/fetchPackages` (`StatusMessages.cs`).
 - **Completion.** Visual Studio announces no snippets, and puts their marks into the text as they are [tried]. So the extension asks for them with an option, `callCaret`, and picks a call itself
 	(`CompletionPick.cs`): it puts in the name and then *types* the `(`. The editor closes the bracket, lets `)` be typed over and shows what the call takes, which it does for no text that is
 	put in [tried]. With *Automatic brace completion* off there is no `)`, as when one types. A blank picks a member after a dot, as in C#. Elsewhere it doesn't: `t = 1` may name a new variable, and must not become

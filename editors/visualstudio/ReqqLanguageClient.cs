@@ -54,10 +54,10 @@ sealed class ReqqLanguageClient(ErrorRows rows) : ILanguageClient, ILanguageClie
 	public IEnumerable<string>? ConfigurationSections => null;
 
 	/// <summary>
-	/// Asks the server to call the colors by Visual Studio's own names, to send what the status bar should show, and to mark where the caret goes in a call (<see cref="CompletionPick"/>). An older one doesn't know the questions:
-	/// most names then have the text's color, and nothing is sent or marked.
+	/// Asks the server to call the colors by Visual Studio's own names, to send what the status bar should show, to mark where the caret goes in a call (<see cref="CompletionPick"/>), and to offer <i>Fetch Packages</i> as a quick fix
+	/// (<see cref="StatusMessages.FetchPackagesAsync"/>). An older one doesn't know the questions: most names then have the text's color, and nothing is sent, marked or offered.
 	/// </summary>
-	public object? InitializationOptions => new Dictionary<string, string> { ["colorNames"] = "visualStudio", ["statusBar"] = "true", ["callCaret"] = "true" };
+	public object? InitializationOptions => new Dictionary<string, string> { ["colorNames"] = "visualStudio", ["statusBar"] = "true", ["callCaret"] = "true", ["fetchPackages"] = "message" };
 
 	/// <summary>So that a build's errors aren't listed twice, and no menu opens that the user turned off.</summary>
 	public object? MiddleLayer { get; } = new ServerMessages(rows);

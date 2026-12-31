@@ -13,7 +13,7 @@ namespace Reqq.Hosting;
 /// A fix is only offered where there is no doubt about it, as somebody picks it without reading what it did. What is a guess, such as the name a misspelled
 /// one was meant to be, is no fix.
 /// </remarks>
-sealed class ScriptFixes(ParseResult tree, IReadOnlyList<Diagnostic> diagnostics)
+sealed partial class ScriptFixes(ParseResult tree, IReadOnlyList<Diagnostic> diagnostics)
 {
 	/// <summary>A change of the text at one diagnostic.</summary>
 	/// <param name="Title">What it does.</param>
@@ -35,6 +35,7 @@ sealed class ScriptFixes(ParseResult tree, IReadOnlyList<Diagnostic> diagnostics
 				fixes.Add(every);
 		}
 
+		fixes.AddRange(Additions(diagnostic));
 		if (diagnostic.Severity != DiagnosticSeverity.Error && TurnOff(diagnostic) is { } off)
 			fixes.Add(off);
 		return fixes;

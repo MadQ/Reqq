@@ -109,6 +109,7 @@ RQ0100, fixes: 0
 
 - Most have none, as `totl` here: what it should have been would be a guess.
 - Nothing is changed for you. The edits are in the order of the text, each with its place before any of them is made, so make the last one first.
+- A missing `use` or `requires package` is added at the top, as lines of their own, so its place is not the diagnostic's.
 - With several mistakes of a kind, there is a second fix that puts all of them right in the file.
 - A warning or a hint can always be [turned off](../language/source.md#turning-a-warning-off) where it is, unless `#warn` can't be put there.
 - They are worked out when you ask for them, so a check that doesn't costs nothing more.

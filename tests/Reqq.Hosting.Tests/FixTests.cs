@@ -132,6 +132,105 @@ public class FixTests
 		await Assert.That(Check(source).Single().Fixes.Select(fix => fix.Title)).IsEquivalentTo(["Remove the blank before the '['"]);
 	}
 	/// <summary>
+	/// A type that was not granted gets its <c>use</c>, in full, in a line of its own at the top: below the last <c>use</c> or <c>requires</c>, else before the first clause. A comment that starts the
+	/// file, a shebang and the directives stay above it, and a comment right above the first clause stays with that clause, as a <c>///</c> always does. A comment that spells a <c>use</c> is none.
+	/// A generic type gets placeholders for its type parameters, and a file with <c>\r\n</c> keeps to it. With the grants its <c>use</c>s ask for, as an editor checks, nothing is wrong then.
+	/// </summary>
+	[Test]
+	[Arguments("say File.Exists(\"x\")", "use System.IO.File\n\nsay File.Exists(\"x\")")]
+	[Arguments("\nsay 1\nsay File.Exists(\"x\")", "\nuse System.IO.File\n\nsay 1\nsay File.Exists(\"x\")")]
+	[Arguments("use System.IO.Path\r\n\r\nsay File.Exists(\"x\") Path.PathSeparator", "use System.IO.Path\r\nuse System.IO.File\r\n\r\nsay File.Exists(\"x\") Path.PathSeparator")]
+	[Arguments("use System.IO.Path; say File.Exists(\"x\") Path.PathSeparator", "use System.IO.File\nuse System.IO.Path; say File.Exists(\"x\") Path.PathSeparator")]
+	[Arguments("-- What it does\nsay File.Exists(\"x\")", "-- What it does\nuse System.IO.File\n\nsay File.Exists(\"x\")")]
+	[Arguments("-- What it does\n\n-- é, a file\nsay File.Exists(\"x\")", "-- What it does\n\nuse System.IO.File\n\n-- é, a file\nsay File.Exists(\"x\")")]
+	[Arguments("/// <summary>Tells.</summary>\nprocedure tell()\n\tsay File.Exists(\"x\")\nend", "use System.IO.File\n\n/// <summary>Tells.</summary>\nprocedure tell()\n\tsay File.Exists(\"x\")\nend")]
+	[Arguments("#!/usr/bin/env reqq\n#dijkstra on\nsay File.Exists(\"x\")", "#!/usr/bin/env reqq\n#dijkstra on\nuse System.IO.File\n\nsay File.Exists(\"x\")")]
+	[Arguments("/* one\n\nuse System.IO.Path */\nsay File.Exists(\"x\")", "/* one\n\nuse System.IO.Path */\nuse System.IO.File\n\nsay File.Exists(\"x\")")]
+	[Arguments("d = ConcurrentDictionary of (string, int)()\nsay d.Count", "use System.Collections.Concurrent.ConcurrentDictionary of (T1, T2)\n\nd = ConcurrentDictionary of (string, int)()\nsay d.Count")]
+	public async Task A_missing_use_goes_to_the_top(string source, string changed)
+	{
+		var problem = CheckGranted(source).First();
+		await Assert.That(problem.Id).IsEqualTo("RQ0133");
+		var fix = problem.Fixes.Single();
+		await Assert.That(Apply(source, fix)).IsEqualTo(changed);
+		await Assert.That(CheckGranted(changed)).IsEmpty();
+	}
+
+	/// <summary>
+	/// A type the host denied stays closed whatever the script asks for, so there is no fix, while the type beside it has one. Nor is there one for a name that several
+	/// of .NET's types have, as it would be a guess. And while a library of the script's is missing, a name that .NET has too
+	/// may be the library's: <c>Timer</c> is one in <c>Acme.Widgets</c>, and a <c>use</c> of .NET's would be a guess.
+	/// </summary>
+	[Test]
+	public async Task A_use_is_not_offered_where_it_would_do_nothing()
+	{
+		var engine = new ReqqEngine();
+		engine.Deny(typeof(File));
+		var problems = engine.Check("say File.Exists(\"x\")\nsay Path.PathSeparator", grantUses: true).Diagnostics;
+		await Assert.That(problems.Select(p => $"{p.Id} {string.Join(", ", p.Fixes.Select(f => f.Title))}")).IsEquivalentTo(["RQ0133 ", "RQ0133 Add 'use System.IO.Path' at the top"]);
+
+		// Two of .NET's namespaces have a 'Timer', and the message names one of them. With its namespace it is that one.
+		await Assert.That(CheckGranted("say Timer(null)").Single().Fixes).IsEmpty();
+		await Assert.That(CheckGranted("t as Timer? = null\nsay t is null").First().Fixes).IsEmpty();
+		await Assert.That(CheckGranted("x = List of Timer()\nsay x.Count").First().Fixes).IsEmpty();
+		await Assert.That(CheckGranted("say System.Timers.Timer()").Single().Fixes.Single().Title).IsEqualTo("Add 'use System.Timers.Timer' at the top");
+
+		var lacking = CheckGranted("requires library \"no.such.dll\"\nsay Timer(null)");
+		await Assert.That(lacking.Select(p => $"{p.Id} {p.Fixes.Count}")).IsEquivalentTo(["RQ0054 0", "RQ0133 0"]);
+	}
+
+	/// <summary>
+	/// With several types missing, each problem also offers all of them at once, each once and in the order the script names them: here two types of a library (RQ0225), one of them generic, and one of
+	/// .NET's (RQ0133), which their user sees as one thing. They follow the <c>requires</c>.
+	/// </summary>
+	[Test]
+	public async Task Every_missing_use_can_be_added_at_once()
+	{
+		const string source = "requires library \"Acme.Traps.dll\"\np = Purse of Coin(4, Coin.Dime)\nsay File.Exists(\"x\") File.Exists(\"y\")";
+		var problems = CheckGranted(source);
+		await Assert.That(problems.Select(p => p.Id).Distinct()).IsEquivalentTo(["RQ0225", "RQ0133"]);
+		foreach (var problem in problems)
+		{
+			await Assert.That(problem.Fixes[1].Title).IsEqualTo("Add every missing 'use' at the top");
+			var changed = Apply(source, problem.Fixes[1]);
+			await Assert.That(changed).IsEqualTo(source.Replace("dll\"\n", "dll\"\nuse Acme.Traps.Purse of T\nuse Acme.Traps.Coin\nuse System.IO.File\n"));
+			await Assert.That(CheckGranted(changed)).IsEmpty();
+		}
+	}
+
+	/// <summary>
+	/// A type of a package that another package needs (RQ0226) gets the <c>requires package</c> with the version that is loaded, and its <c>use</c>, as without one the type would be the next error.
+	/// Each goes to its own kind. Where the error is at a <c>use</c>, only the package is missing.
+	/// </summary>
+	[Test]
+	[Arguments("requires package \"Acme.Widgets\" \"1.2.0\"\n\nuse Acme.Widgets\nsay Widget(\"a\", 2).Gear.Teeth",
+		"Add 'requires package \"Acme.Gears\" \"1.0.0\"' and 'use Acme.Gears.Gear' at the top",
+		"requires package \"Acme.Widgets\" \"1.2.0\"\nrequires package \"Acme.Gears\" \"1.0.0\"\n\nuse Acme.Widgets\nuse Acme.Gears.Gear\nsay Widget(\"a\", 2).Gear.Teeth")]
+	[Arguments("requires package \"Acme.Widgets\" \"1.2.0\"\nuse Acme.Widgets, Acme.Gears\nsay Widget(\"a\", 2).Gear.Teeth",
+		"Add 'requires package \"Acme.Gears\" \"1.0.0\"' at the top",
+		"requires package \"Acme.Widgets\" \"1.2.0\"\nrequires package \"Acme.Gears\" \"1.0.0\"\nuse Acme.Widgets, Acme.Gears\nsay Widget(\"a\", 2).Gear.Teeth")]
+	public async Task A_package_that_another_needs_can_be_required(string source, string title, string changed)
+	{
+		var problem = CheckGranted(source).Single();
+		await Assert.That(problem.Id).IsEqualTo("RQ0226");
+		var fix = problem.Fixes.Single();
+		await Assert.That(fix.Title).IsEqualTo(title);
+		await Assert.That(Apply(source, fix)).IsEqualTo(changed);
+		await Assert.That(CheckGranted(changed)).IsEmpty();
+	}
+
+	/// <summary>Checks as an editor does: each <c>use</c> counts as a grant. The libraries are those beside the conformance cases, and the two packages are made of them: <c>Acme.Widgets</c> needs <c>Acme.Gears</c>.</summary>
+	static IReadOnlyList<ScriptDiagnostic> CheckGranted(string source)
+	{
+		var folder = Path.Combine(AppContext.BaseDirectory, "cases", "libraries", "lib");
+		var engine = new ReqqEngine
+		{
+			Libraries = LibraryResolvers.Files(folder),
+			Packages = _ => new([new PackageFiles("Acme.Widgets", "1.2.0", [Path.Combine(folder, "Acme.Widgets.dll")]), new PackageFiles("Acme.Gears", "1.0.0", [Path.Combine(folder, "Acme.Gears.dll")])]),
+		};
+		return engine.Check(source, "main.reqq", grantUses: true).Diagnostics;
+	}
+	/// <summary>
 	/// A module's problem is fixed in the module: the places of the changes name its file and count its lines, not those of the script and the module together. Both files have
 	/// the mistake, and <i>every</i> means those of one file, as the other may not even be open.
 	/// </summary>

@@ -94,7 +94,9 @@ Allow it? [o]nce, [a]lways for this script, [N]o:
 - **The command runs `reqq --fetch main.reqq` in a terminal,** where `reqq` can ask about a source and the user sees what happens. The option allows nothing, and is of use by itself, to make a machine ready
 	that has no network. *Rejected: the language server fetches.* Both editors would need a question and a display of progress for it.
 - **The server learns of it from `reqq`'s own folder,** where the list of what was fetched is kept: it looks there every few seconds, as at a script's libraries, and the error goes away by itself.
-- **No quick fix at the error yet,** as the server has none at all: [idea 25](dumb-ideas.md#25-a-light-bulb-at-an-error-that-fixes-it).
+- **A quick fix at the error runs the same command,** *built 2026-12-30*. Visual Studio Code runs it by its name. Visual Studio brings every command to the server [tried], which sends the extension a message,
+	`reqq/fetchPackages`. An extension says which it wants (`fetchPackages` in its `initializationOptions`), so another editor is offered nothing that it can't do.
+- **A type of a package that another one needs** (RQ0226) has a quick fix that adds the `requires package` and the `use`.
 - **In a `.rqproj`** the packages are the project's `PackageReference`s, and NuGet in Visual Studio manages them. A `requires package` there must name the same version, or is an error.
 
 ## Slices
@@ -125,3 +127,4 @@ And for slice 3, as proposed: the REPL doesn't ask; packages can be added at any
 - 2026-12-26: slice 2 built: native code, in runs and in programs, and `PackageFiles.NativeFiles` for hosts. SQLite works on Windows and on Linux (x64, in a container), on both tiers and built. The trial showed that a package
 	without a library was of no use, so it now stands for those it needs.
 - 2026-12-26: slice 3 built: packages in the REPL and in both editors, `--fetch`, and *Fetch Packages*. In a `.rqproj` an editor takes the packages from the last build's list.
+- 2026-12-30: *Fetch Packages* and a missing `requires package` are quick fixes in the editors.
