@@ -380,7 +380,8 @@ In Visual Studio, with [Reqq's extension](https://github.com/MadQ/Reqq/tree/dev/
 
 - **The sandbox stays,** and `reqq` asks in the terminal for [what the script needs](#grants-a-script-asks-for). But whoever debugs can run any code in `reqq`, in a watch say.
 - **Modules** can be debugged too: step into a procedure of one, or set a breakpoint in its file.
-- **An error that nothing catches** stops the script where it happens.
+- **An error that nothing catches** stops the script where it happens. Ctrl+C in the terminal is no error: it ends the script, as it does without a debugger. Only in an `async` procedure or lambda
+	does the debugger stop for it first; *Continue* goes on.
 - **Watches, conditions and the code of an `interpret`** are as for a [program](#debugging-a-program).
 - **It needs a script's file,** and compiles it whatever `--tier` says. `--tier interpreter` is refused, as is a script from standard input ([RQ9005](../diagnostics/RQ9005.md)).
 
