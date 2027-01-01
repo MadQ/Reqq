@@ -811,15 +811,19 @@ The REPL is there, in `reqq`. What an editor adds is the way from the script to 
 	are. To be tried: whether PrettyPrompt draws well in that terminal, and which keys the editor keeps for itself, Ctrl+Space being one to look at.
 - **The useful part is *Run Selection in REPL*:** the lines that are marked, or the clause at the caret, go to the open REPL, as Python's and PowerShell's extensions do. Text sent to a terminal arrives as
 	typed keys, so closing brackets, completion and Enter in the middle of a block would all act on it. Sent as a paste it is one entry, if PrettyPrompt takes a bracketed paste: to be tried first, as everything hangs on it.
-- **Visual Studio: a tool window like *C# Interactive*, but better** (the owner's wish, 2026-12-30), built on Visual Studio's own editor.
-	- *That window is a component of its own,* [Interactive Window](https://github.com/dotnet/interactive-window) (MIT), which Visual Studio brings along. It has the prompt, the history, the read-only output and the input of a
-		running entry, all in a real editor. A language gives it an `IInteractiveEvaluator`: is this text complete, run it, stop it, start anew.
-	- *What the component leaves to be done:* it colors nothing in the output but errors, and keeps the history in memory only. It can show any WPF element among the output, so a table or a picture is possible.
-	- *The session runs in a `reqq` of its own,* which the window talks to. An endless loop or a crash is then never Visual Studio's, and *Reset* is a new process. It takes a mode of `reqq` that is to be made: a `ReqqSession` over
-		standard input and output, with completion, call help, colors and fixes, which that class has.
-	- *To be tried first:* completion and call help of ours in the window's editor. The language server's client may well not work there, as the text is no file, and the server doesn't know the session's variables anyway.
-	- *Rejected:* a console window, as *Run Script* has. It would be the REPL of the terminal, only further from the script.
-- **Which folder, and which grants?** The script's folder, so that its `requires` work. The grants are the REPL's own, asked for there: a script that may read files gives a selection of it no such right.
+- **Visual Studio: every statement stays editable, and runs where it is** (the owner's idea, 2027-01-01). Alt+Enter runs the statement or block at the caret, and its output appears right below it. A bar in the left
+	margin marks that block. It is a script, not a prompt with a history: to run something again, go there, change it and press Alt+Enter.
+	- *Why not as C# Interactive:* there Up goes into the text above, where one can only select, and the history is on Alt+Up. The component it is made of,
+		[Interactive Window](https://github.com/dotnet/interactive-window), makes each entry read-only once it has run, so it is the wrong base.
+	- *Tried 2027-01-01, in a throwaway extension in 18.x, and it works.* The output is no text of the script but a view between its lines (`InterLineAdornmentTag`, which is public), so it is never saved. Since the script is a
+		file, the language server gives colors, completion and errors as it does anywhere. The same editor works in a tool window.
+	- *The session is a process of its own.* An endless loop was stopped, and the session still had its variables. An endless `say` didn't block the editor, since the script waits while the output is not taken.
+	- *Output goes stale.* It is dimmed when its statement changes. A statement that uses a variable of a changed one isn't marked, and `n = n + 1` counts on each time it runs: as in a notebook, the order of running
+		counts, not that of the lines. *Reset* and *Run all above* are the remedies.
+	- *An unfinished block takes all that follows it,* as the parser sees it: a `do` without `end` runs to the end of the script. To be decided.
+	- *Alt+Enter* is the second key of the light bulb in Visual Studio's editor; Ctrl+. is the first and stays.
+	- *Still to do:* copying from the output by keyboard, an error's line counted in the script, and input for a statement that asks for it.
+- **Which folder, and which grants?** The script's folder, so that its `requires` work. The grants are the REPL's own to start with, as in the terminal (agreed 2027-01-01). Those of the open script, project or solution may take their place, so where they come from stays one exchangeable part from the start.
 - **A notebook** is another thing, with cells and kept output, and an idea of its own.
 
-**First step, if it goes ahead:** the trial of the window in Visual Studio; in Visual Studio Code *Open REPL*, and the trial of the paste.
+**When:** after 0.3.0, and after the [documentation in the editors](language-design.md#13-repl). In Visual Studio Code the first step is *Open REPL*, and the trial of the paste.
