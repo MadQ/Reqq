@@ -107,6 +107,28 @@ Its name for a key is `Reqq.FetchPackages`.
 **[Projects](../docs/language/projects.md#in-visual-studio)** (`.rqproj`) open, build and start with F5, by themselves or in a solution. *Create a new project* has a template: look for `reqq`. It
 fetches the package `Reqq.Sdk` from nuget.org the first time.
 
+**With an extension made from `dev`,** a new project can fail with *The SDK 'Reqq.Sdk/…' specified could not be found*. It names the version the extension has, which is on nuget.org only
+once it is released. Until then, make the package too, and a folder whose projects take it from there. In PowerShell, in the clone's folder, with a folder of your choice in the second line:
+
+```powershell
+dotnet build src/Reqq.Sdk -c Release
+$folder = 'C:\Projects\ReqqDev'
+New-Item -ItemType Directory -Force $folder | Out-Null
+@"
+<configuration>
+	<config>
+		<add key="globalPackagesFolder" value="cache" />
+	</config>
+	<packageSources>
+		<add key="reqq-dev" value="$PWD\artifacts\package\release" />
+	</packageSources>
+</configuration>
+"@ | Set-Content "$folder\nuget.config"
+```
+
+Then create the project with that folder as its *Location*. Other projects on the machine notice nothing: the package goes into the folder's own `cache`, and not into the one all projects share.
+To take a newer build, close Visual Studio and delete `cache\reqq.sdk`. Once the version is released, delete `nuget.config` and `cache`.
+
 **To replace `reqq`** with a newer one, close Visual Studio first: while the server runs, Windows won't let you.
 
 *Extensions > Manage Extensions* takes the extension away again. It should work in Visual Studio 2022 from 17.14 on too, but nobody has tried.
