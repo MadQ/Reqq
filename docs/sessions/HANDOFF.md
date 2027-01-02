@@ -1,11 +1,11 @@
 # Session handoff
 
-**2027-01-01 19:23 EST (Eastern Standard Time)**
+**2027-01-01 22:11 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `4806a18`, a longer time limit in one test. The version is 0.3.0, not published yet. All 4,226 tests passed on Windows with `01cd3f9`, the merge before it. No branch waits.
+merged into `dev` and pushed. The last merge is `7314640`, text in `editors/README.md`. The version is 0.3.0, not published yet. All 4,226 tests passed on Windows with `01cd3f9`; what was merged since passed in the workflow *Tests*. No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.2.0, made from `2f9b53ad`, tag `v0.2.0`.
 
@@ -141,6 +141,7 @@ merged into `dev` and pushed. The last merge is `4806a18`, a longer time limit i
 | `550ecbb` | Quick fixes, second part: a missing `use` or `requires package` is added at the top, and *Fetch Packages* at RQ0057. Both extensions changed. Tried in both editors |
 | `01cd3f9` | REPL: Tab on the empty prompt brings the last entry put right, or its `#allow` and then the entry again; Tab in a call whose help is open goes on to the next place |
 | `4806a18` | A tiering test gives the background compile a minute, not 10 seconds (#46): on a busy processor the wait was measured at 16 s, with every compile successful. The trial run of *Release* passed again for `2bcc164`, so without `01cd3f9` |
+| `7314640` | How to create projects with a Visual Studio extension made from `dev`: their `Reqq.Sdk` isn't on nuget.org before the release ([editors](../../editors/README.md#visual-studio)). The steps were run in a fresh clone; the project built with `dotnet` and with Visual Studio's MSBuild, not from the *New Project* window |
 
 What comes next is the owner's choice: see *Next*.
 
