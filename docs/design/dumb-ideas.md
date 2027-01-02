@@ -803,7 +803,7 @@ One the user can customize. Best would be if it stayed at the bottom, but how do
 
 ## 31. Code and VS need REPLs too.
 
-**Status:** promising (2026-12-30).
+**Status:** promising (2026-12-30). Shelved until after 0.3.0, as [#48](https://github.com/MadQ/Reqq/issues/48) (2027-01-01).
 
 The REPL is there, in `reqq`. What an editor adds is the way from the script to it.
 
@@ -817,6 +817,8 @@ The REPL is there, in `reqq`. What an editor adds is the way from the script to 
 		[Interactive Window](https://github.com/dotnet/interactive-window), makes each entry read-only once it has run, so it is the wrong base.
 	- *Tried 2027-01-01, in a throwaway extension in 18.x, and it works.* The output is no text of the script but a view between its lines (`InterLineAdornmentTag`, which is public), so it is never saved. Since the script is a
 		file, the language server gives colors, completion and errors as it does anywhere. The same editor works in a tool window.
+	- *A second mode leaves the script's editor an editor only* (the owner's wish, 2027-01-01): Alt+Enter copies the block to a REPL window and runs it there, possibly with the blocks it depends on. Those are known, as the binder
+		notes every use of a name. Running one again can do harm, so only those that have not run or have changed, and not unseen.
 	- *The session is a process of its own.* An endless loop was stopped, and the session still had its variables. An endless `say` didn't block the editor, since the script waits while the output is not taken.
 	- *Output goes stale.* It is dimmed when its statement changes. A statement that uses a variable of a changed one isn't marked, and `n = n + 1` counts on each time it runs: as in a notebook, the order of running
 		counts, not that of the lines. *Reset* and *Run all above* are the remedies.
